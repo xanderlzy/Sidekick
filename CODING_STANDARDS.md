@@ -29,7 +29,7 @@ Users already have data under these keys. Renaming one silently resets their set
 - `enabledTools`, `onboardingComplete`
 - `transcriber`, `whisperModelPath`, and the folder `Application Support/Sidekick/Models`
 - `brightness.boostLimit`
-- `volumeMixer.settings`, `volumeMixer.permissionPrompted`, and the synthetic key `webkit.webcontent`
+- `volumeMixer.settings`, `volumeMixer.permissionPrompted`, `volumeMixer.volumeKeys`, and the synthetic key `webkit.webcontent`
 - `transcribeEngine`, `transcribeCleanup`, `transcribeShowTimestamps`
 - The stores `History.store` and `Transcripts.store`
 

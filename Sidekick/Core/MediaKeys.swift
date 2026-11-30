@@ -6,13 +6,22 @@ enum MediaKey: Hashable, Sendable {
     case brightnessUp, brightnessDown, volumeUp, volumeDown, mute
 }
 
+/// One media key event from the hook.
+struct KeyPress: Equatable, Sendable {
+    let key: MediaKey
+    /// ⌥⇧ is held: smaller steps, like macOS.
+    let fine: Bool
+    /// Key-down; false for the matching key-up.
+    let isDown: Bool
+}
+
 /// The system-wide key hook. Mocked in tests.
 @MainActor
 protocol KeyTap: AnyObject {
     var isRunning: Bool { get }
     /// Installs the hook; false when macOS refuses (no Accessibility permission yet).
-    /// `handler(key, fine, isDown)` returns true to swallow that event so macOS never sees it.
-    func start(_ handler: @escaping @MainActor (MediaKey, Bool, Bool) -> Bool) -> Bool
+    /// `handler` returns true to swallow that event so macOS never sees it.
+    func start(_ handler: @escaping @MainActor (KeyPress) -> Bool) -> Bool
     func stop()
 }
 
@@ -31,6 +40,9 @@ final class MediaKeys {
     private var registrations: [Int: (keys: Set<MediaKey>, handler: Handler)] = [:]
     private var nextID = 0
     private var swallowed: Set<MediaKey> = []
+    /// While someone is listening but macOS hasn't allowed the hook yet, tries again every 2 s, so granting
+    /// Accessibility anywhere (System Settings, another tool's step) starts the keys.
+    private var retryTimer: Timer?
 
     init(tap: any KeyTap) {
         self.tap = tap
@@ -47,19 +59,33 @@ final class MediaKeys {
         registrations[token.id] = nil
         guard registrations.isEmpty else { return }
         tap.stop()
+        stopRetrying()
         swallowed.removeAll()
     }
 
     /// Starts the hook if someone is listening and it isn't running yet, such as after Accessibility is granted.
     func retry() {
-        guard !registrations.isEmpty, !tap.isRunning else { return }
-        _ = tap.start { [weak self] key, fine, isDown in self?.handle(key, fine: fine, isDown: isDown) ?? false }
+        guard !registrations.isEmpty, !tap.isRunning else { return stopRetrying() }
+        if tap.start({ [weak self] press in self?.handle(press) ?? false }) {
+            stopRetrying()
+        } else if retryTimer == nil {
+            let timer = Timer(timeInterval: 2, repeats: true) { [weak self] _ in
+                MainActor.assumeIsolated { self?.retry() }
+            }
+            RunLoop.main.add(timer, forMode: .common)
+            retryTimer = timer
+        }
     }
 
-    private func handle(_ key: MediaKey, fine: Bool, isDown: Bool) -> Bool {
-        guard isDown else { return swallowed.remove(key) != nil }
-        let taken = registrations.values.first { $0.keys.contains(key) }?.handler(key, fine) ?? false
-        if taken { swallowed.insert(key) } else { swallowed.remove(key) }
+    private func stopRetrying() {
+        retryTimer?.invalidate()
+        retryTimer = nil
+    }
+
+    private func handle(_ press: KeyPress) -> Bool {
+        guard press.isDown else { return swallowed.remove(press.key) != nil }
+        let taken = registrations.values.first { $0.keys.contains(press.key) }?.handler(press.key, press.fine) ?? false
+        if taken { swallowed.insert(press.key) } else { swallowed.remove(press.key) }
         return taken
     }
 }
@@ -70,7 +96,7 @@ final class MediaKeys {
 final class SystemKeyTap: KeyTap {
     private var tap: CFMachPort?
     private var source: CFRunLoopSource?
-    private var handler: ((MediaKey, Bool, Bool) -> Bool)?
+    private var handler: ((KeyPress) -> Bool)?
 
     private static let systemDefined: UInt32 = 14 // NX_SYSDEFINED
     private static let auxControlButtons: Int16 = 8 // NX_SUBTYPE_AUX_CONTROL_BUTTONS
@@ -84,7 +110,7 @@ final class SystemKeyTap: KeyTap {
 
     var isRunning: Bool { tap != nil }
 
-    func start(_ handler: @escaping @MainActor (MediaKey, Bool, Bool) -> Bool) -> Bool {
+    func start(_ handler: @escaping @MainActor (KeyPress) -> Bool) -> Bool {
         guard tap == nil else { return true }
         guard AXIsProcessTrusted() else { return false }
         self.handler = handler
@@ -132,6 +158,6 @@ final class SystemKeyTap: KeyTap {
               let key = Self.keys[(ns.data1 & 0xFFFF_0000) >> 16] else { return false }
         let isDown = ((ns.data1 & 0xFF00) >> 8) == 0xA
         let fine = ns.modifierFlags.isSuperset(of: [.option, .shift])
-        return handler?(key, fine, isDown) ?? false
+        return handler?(KeyPress(key: key, fine: fine, isDown: isDown)) ?? false
     }
 }

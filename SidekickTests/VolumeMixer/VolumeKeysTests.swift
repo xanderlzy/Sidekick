@@ -96,4 +96,11 @@ struct VolumeKeysTests {
         _ = keys.handle(.volumeUp, fine: false)
         #expect(indicator.shown.last == IndicatorContent.volume(level: 0.5625, muted: false))
     }
+
+    @Test func loweringWhileMutedUnmutesLikeMacOS() {
+        let (keys, output, _) = make(volume: 0.5, muted: true)
+        _ = keys.handle(.volumeDown, fine: false)
+        #expect(!output.muted)
+        #expect(output.volume == 0.4375)
+    }
 }

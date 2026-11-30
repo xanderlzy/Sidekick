@@ -21,8 +21,8 @@ final class VolumeMixerTool: Tool {
     static let volumeKeysKey = "volumeMixer.volumeKeys"
 
     /// Accessibility only while the volume keys are on: it's what lets Sidekick read F10–F12.
-    var permissions: [Permission] { volumeKeys ? [.systemAudio, .accessibility] : [.systemAudio] }
-    var setupSteps: [OnboardingStep] { volumeKeys ? [.systemAudio, .accessibility] : [.systemAudio] }
+    var permissions: [Permission] { [.systemAudio] + (volumeKeys ? [.accessibility] : []) }
+    var setupSteps: [OnboardingStep] { [.systemAudio] + (volumeKeys ? [.accessibility] : []) }
 
     /// F10/F11/F12 change the default output's volume and show Sidekick's indicator. Off by default.
     var volumeKeys: Bool { defaults.bool(forKey: Self.volumeKeysKey) }
@@ -67,7 +67,7 @@ final class VolumeMixerTool: Tool {
     var pages: [ToolPage] {
         [ToolPage(id: "settings", title: "Settings") { [weak self] in
             guard let self else { return AnyView(EmptyView()) }
-            return AnyView(VolumeMixerSettingsView(store: store, controller: controller, tool: self))
+            return AnyView(VolumeMixerSettingsView(tool: self))
         }]
     }
 

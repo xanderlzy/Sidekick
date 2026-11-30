@@ -4,13 +4,13 @@ import Testing
 /// A key hook the test drives by hand. `press` returns whether the key-down and key-up were swallowed.
 @MainActor
 final class FakeKeyTap: KeyTap {
-    private var handler: ((MediaKey, Bool, Bool) -> Bool)?
+    private var handler: ((KeyPress) -> Bool)?
     var allowed = true
     private(set) var starts = 0
 
     var isRunning: Bool { handler != nil }
 
-    func start(_ handler: @escaping @MainActor (MediaKey, Bool, Bool) -> Bool) -> Bool {
+    func start(_ handler: @escaping @MainActor (KeyPress) -> Bool) -> Bool {
         starts += 1
         guard allowed else { return false }
         self.handler = handler
@@ -21,7 +21,8 @@ final class FakeKeyTap: KeyTap {
 
     func press(_ key: MediaKey, fine: Bool = false) -> (down: Bool, up: Bool) {
         guard let handler else { return (false, false) }
-        return (handler(key, fine, true), handler(key, fine, false))
+        return (handler(KeyPress(key: key, fine: fine, isDown: true)),
+                handler(KeyPress(key: key, fine: fine, isDown: false)))
     }
 }
 
