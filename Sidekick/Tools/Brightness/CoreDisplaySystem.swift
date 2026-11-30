@@ -12,7 +12,9 @@ struct DisplayServices: Sendable {
     private let setFn: SetFn
     private let canChangeFn: CanChangeFn
 
+    /// Launching with `SIDEKICK_NO_DISPLAYSERVICES=1` acts as if a macOS update broke it, to check the fallback.
     static let shared: DisplayServices? = {
+        guard ProcessInfo.processInfo.environment["SIDEKICK_NO_DISPLAYSERVICES"] != "1" else { return nil }
         guard let handle = dlopen("/System/Library/PrivateFrameworks/DisplayServices.framework/DisplayServices",
                                   RTLD_LAZY),
               let get = dlsym(handle, "DisplayServicesGetBrightness"),
@@ -59,6 +61,7 @@ final class CoreDisplaySystem: DisplaySystem {
         switch control {
         case .displayServices: return services?.brightness(of: display)
         case .ddc: return ddcLink(for: display)?.brightness()
+        case .boostOnly: return nil
         }
     }
 
@@ -66,6 +69,7 @@ final class CoreDisplaySystem: DisplaySystem {
         switch control {
         case .displayServices: services?.setBrightness(value, of: display)
         case .ddc: ddc[display]?.setBrightness(value)
+        case .boostOnly: break
         }
     }
 

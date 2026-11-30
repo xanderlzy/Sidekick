@@ -24,6 +24,8 @@ struct BrightnessRow: Equatable {
 
     var info: DisplayInfo { DisplayInfo(id: id, name: name, isBuiltin: isBuiltin) }
     var maxLevel: Double { canBoost ? BrightnessScale.top : BrightnessScale.full }
+    /// Below 100% belongs to macOS in the Boost-only fallback.
+    var minLevel: Double { control == .boostOnly ? BrightnessScale.full : 0 }
     var isBoosted: Bool { level > BrightnessScale.full }
 }
 
@@ -45,6 +47,11 @@ final class BrightnessController {
     private(set) var rows: [BrightnessRow] = []
 
     func row(for display: CGDirectDisplayID) -> BrightnessRow? { rows.first { $0.id == display } }
+
+    /// DisplayServices doesn't work on the built-in screen (ADR 0014): macOS keeps 0–100% there.
+    var isFallback: Bool {
+        rows.contains { $0.isBuiltin && !$0.isOff && ($0.control == nil || $0.control == .boostOnly) }
+    }
 
     /// The built-in display, when Sidekick can set its brightness.
     var builtin: BrightnessRow? { rows.first { $0.isBuiltin && $0.control != nil } }
@@ -165,9 +172,11 @@ final class BrightnessController {
         for index in rows.indices {
             let row = rows[index]
             guard row.control != .ddc, !row.isOff, glides[row.id]?.isMoving != true else { continue }
-            guard row.control != nil else {
+            guard row.control != nil, row.control != .boostOnly else {
+                // DisplayServices may answer later (at login); then the built-in screen leaves the fallback.
                 if row.isBuiltin, let level = system.brightness(of: row.id, via: .displayServices) {
-                    rows[index] = setUp(row.info, control: .displayServices, level: level)
+                    rows[index] = setUp(row.info, control: .displayServices, level: row.isBoosted ? row.level : level)
+                    if row.isBoosted { glide(row.id) }
                     restoreBoost()
                 }
                 continue
@@ -187,7 +196,7 @@ final class BrightnessController {
     func setLevel(_ level: Double, of display: CGDirectDisplayID) {
         guard let index = rows.firstIndex(where: { $0.id == display }), rows[index].control != nil,
               !rows[index].isOff else { return }
-        var level = min(max(level, 0), rows[index].maxLevel)
+        var level = min(max(level, rows[index].minLevel), rows[index].maxLevel)
         if rows[index].isBuiltin {
             safetyStop = level > BrightnessScale.full ? power.safetyStop() : nil
             if safetyStop != nil { level = BrightnessScale.full }
@@ -263,7 +272,16 @@ final class BrightnessController {
         if !info.isBuiltin, let level = system.brightness(of: info.id, via: .ddc) {
             return setUp(info, control: .ddc, level: level)
         }
+        if info.isBuiltin { return fallback(info) }
         return .unavailable(info)
+    }
+
+    /// The built-in screen without DisplayServices: the Boost alone, on top of macOS's own brightness, or
+    /// left entirely to macOS when there's no Boost to give.
+    private func fallback(_ info: DisplayInfo) -> BrightnessRow {
+        potentialHeadroom = max(1, system.headroom(of: info.id).potential)
+        guard panelCanBoost, boostEnabled else { return .unavailable(info) }
+        return setUp(info, control: .boostOnly, level: BrightnessScale.full)
     }
 
     /// Starts tracking a display Sidekick can set (its glide, and the panel's headroom) and returns its row.
@@ -280,8 +298,14 @@ final class BrightnessController {
 
     /// Gives the built-in row the range the setting allows; turning the Boost off brings it down to 100%.
     private func boostSettingChanged() {
-        guard let index = rows.firstIndex(where: { $0.isBuiltin && $0.control != nil }) else { return }
+        guard let index = rows.firstIndex(where: { $0.isBuiltin && !$0.isOff }) else { return }
         let row = rows[index]
+        if row.control == nil || row.control == .boostOnly {
+            // In the fallback the Boost is all Sidekick does, so the row comes and goes with it.
+            if row.isBoosted { endBoost() }
+            rows[index] = fallback(row.info)
+            return
+        }
         let canBoost = panelCanBoost && boostEnabled
         guard canBoost != row.canBoost else { return }
         rows[index] = BrightnessRow(id: row.id, name: row.name, level: min(row.level, BrightnessScale.full),
@@ -316,7 +340,7 @@ final class BrightnessController {
     private func apply(_ row: BrightnessRow, control: BrightnessControl, glide: inout Glide) -> Bool {
         let scale = scale(for: row)
         let brightness = scale.systemBrightness(at: glide.current)
-        if glide.lastSet != brightness {
+        if control != .boostOnly, glide.lastSet != brightness {
             system.setBrightness(brightness, of: row.id, via: control)
             glide.lastSet = brightness
         }

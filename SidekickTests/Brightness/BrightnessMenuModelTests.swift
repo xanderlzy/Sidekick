@@ -43,6 +43,13 @@ struct BrightnessMenuModelTests {
         ])
     }
 
+    @Test func aBoostOnlySliderNeedsADifferentViewFromAFullOne() {
+        let boostOnly = BrightnessRow(id: 1, name: "Built-in Display", level: 1, canBoost: true, isBuiltin: true,
+                                      control: .boostOnly)
+        #expect(BrightnessMenuModel.entries(for: [boostOnly]) == [.slider(boostOnly)])
+        #expect(!BrightnessMenuEntry.slider(boostOnly).sameShape(as: .slider(builtin)))
+    }
+
     @Test func noDisplaysMeansNoEntries() {
         #expect(BrightnessMenuModel.entries(for: []).isEmpty)
     }

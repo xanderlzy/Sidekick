@@ -138,7 +138,7 @@ final class BrightnessStatusItem: NSObject, StatusMenuBar, NSMenuDelegate {
             let view: NSView
             switch entry {
             case let .slider(row):
-                let slider = BrightnessRowView(canBoost: row.canBoost)
+                let slider = BrightnessRowView(canBoost: row.canBoost, boostOnly: row.control == .boostOnly)
                 slider.onChange = { [weak self] value in self?.controller.setLevel(value, of: row.id) }
                 slider.configure(row, scale: controller.scale(for: row))
                 view = slider
@@ -182,10 +182,14 @@ final class BrightnessRowView: NSView {
 
     private let canBoost: Bool
 
-    init(canBoost: Bool) {
+    /// `boostOnly`: the fallback, where the slider covers only the Boost (100% is whatever macOS is at).
+    init(canBoost: Bool, boostOnly: Bool = false) {
         self.canBoost = canBoost
         super.init(frame: NSRect(x: 0, y: 0, width: MenuMetrics.width, height: canBoost ? 52 : 46))
-        if canBoost {
+        if boostOnly {
+            slider.minValue = BrightnessScale.full
+            slider.maxValue = BrightnessScale.top
+        } else if canBoost {
             slider.maxValue = BrightnessScale.top
             // Ticks at 0, 100% and the limit; the middle one marks where the Boost starts.
             slider.numberOfTickMarks = 3

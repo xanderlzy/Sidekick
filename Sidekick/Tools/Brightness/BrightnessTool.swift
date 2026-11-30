@@ -10,6 +10,8 @@ final class BrightnessTool: Tool {
     let menuItems: [ToolMenuItem] = []
 
     static let brightnessKeysKey = "brightness.keys"
+    /// Shown on the Settings page only when DisplayServices doesn't work (ADR 0014).
+    static let fallbackNote = "macOS changed; brightness below 100% is handled by macOS."
 
     /// Accessibility only while F1/F2 are Sidekick's: it's what lets Sidekick read them.
     var permissions: [Permission] { brightnessKeys ? [.accessibility] : [] }
@@ -127,6 +129,10 @@ struct BrightnessSettingsView: View {
                 PageHeader("Brightness")
                 Text("Set each display's brightness from the sun icon in the menu bar.")
                     .font(Theme.Font.body).foregroundStyle(Theme.fg(0.7))
+                if controller.isFallback {
+                    Text(BrightnessTool.fallbackNote)
+                        .font(Theme.Font.caption).foregroundStyle(Theme.fg(0.5))
+                }
                 SettingsSection("Keys") {
                     SettingsRow(title: "Use F1/F2 for brightness",
                                 detail: "They change the display under the pointer, with Sidekick's indicator.") {

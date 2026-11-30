@@ -49,7 +49,7 @@ final class BrightnessKeys {
         guard let display = target() else { return false }
         let row = controller.row(for: display)
         // If DisplayServices stops working on the built-in screen, macOS keeps its keys (ADR 0014).
-        if let row, row.isBuiltin, row.control == nil, !row.isOff { return false }
+        if let row, row.isBuiltin, row.control == nil || row.control == .boostOnly, !row.isOff { return false }
         guard let row, row.control != nil, !row.isOff else {
             indicator.show(.cantChangeBrightness, on: display)
             return true

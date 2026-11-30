@@ -33,6 +33,7 @@ final class FakeDisplaySystem: DisplaySystem {
         case .ddc:
             ddcReads += 1
             return ddcLevels[display]
+        case .boostOnly: return nil
         }
     }
 
@@ -41,6 +42,7 @@ final class FakeDisplaySystem: DisplaySystem {
         switch control {
         case .displayServices: levels[display] = value
         case .ddc: ddcLevels[display] = value
+        case .boostOnly: break
         }
     }
 

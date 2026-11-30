@@ -12,7 +12,7 @@ enum BrightnessMenuEntry: Equatable {
     /// Whether `other` can be shown by the same view, so the open menu updates in place instead of rebuilding.
     func sameShape(as other: BrightnessMenuEntry) -> Bool {
         switch (self, other) {
-        case let (.slider(a), .slider(b)): a.id == b.id && a.canBoost == b.canBoost
+        case let (.slider(a), .slider(b)): a.id == b.id && a.canBoost == b.canBoost && a.control == b.control
         case (.unavailable, .unavailable), (.notice, .notice): self == other
         default: false
         }

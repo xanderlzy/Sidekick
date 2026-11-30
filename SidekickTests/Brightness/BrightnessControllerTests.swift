@@ -143,12 +143,14 @@ struct BrightnessControllerTests {
 
     @Test func aBuiltInDisplayUnreadableAtStartIsPickedUpLater() {
         let rig = makeRig(level: 0.6)
-        rig.system.levels = [:] // lid closed, or the read failed at login
+        rig.system.levels = [:] // the read failed at login
         rig.controller.start()
-        #expect(rig.controller.builtin == nil)
+        #expect(rig.controller.builtin?.control == .boostOnly)
         rig.system.levels[1] = 0.6
         rig.controller.refresh()
+        #expect(rig.controller.builtin?.control == .displayServices)
         #expect(rig.controller.builtin?.level == 0.6)
+        #expect(!rig.controller.isFallback)
     }
 
     @Test func whileWatchedAChangeMadeElsewhereShowsUpAtOnce() {
@@ -269,6 +271,53 @@ struct BrightnessControllerTests {
         rig.watcher.run(seconds: 0.5)
         #expect(rig.controller.rows[1].level == 0.5)
         #expect(rig.system.ddcReads == 1)
+    }
+
+    // MARK: Fallback (ADR 0014)
+
+    @Test func withoutDisplayServicesTheBoostIsAPlainMultiplierOnMacOSsBrightness() {
+        let rig = makeRig()
+        rig.system.levels = [:] // DisplayServices missing, or broken by a macOS update
+        rig.controller.start()
+        let row = rig.controller.builtin
+        #expect(row?.control == .boostOnly)
+        #expect(row?.level == 1)
+        #expect(row?.minLevel == 1)
+        #expect(rig.controller.isFallback)
+
+        rig.controller.setLevel(1.5, of: 1)
+        rig.frames.run(seconds: 1)
+        #expect(abs((rig.system.boost ?? 0) - 1.3) < 0.0001)
+        rig.controller.setLevel(0.3, of: 1) // below 100% is macOS's
+        rig.frames.run(seconds: 1)
+        #expect(rig.controller.builtin?.level == 1)
+        #expect(rig.system.boost == nil)
+        #expect(rig.system.setCalls.isEmpty) // never touches the normal brightness, so never goes dark
+    }
+
+    @Test func withoutDisplayServicesOrXDRTheBuiltInScreenIsLeftToMacOS() {
+        let rig = makeRig()
+        rig.system.levels = [:]
+        rig.system.potentialHeadroom = 1
+        rig.controller.start()
+        #expect(rig.controller.rows.first?.control == nil)
+        #expect(rig.controller.isFallback)
+    }
+
+    @Test func withDisplayServicesThereIsNoFallback() {
+        let rig = makeRig()
+        rig.controller.start()
+        #expect(!rig.controller.isFallback)
+    }
+
+    @Test func withoutDisplayServicesExternalsFallBackToDDCOrCantChange() {
+        let rig = makeRig()
+        let dell = DisplayInfo(id: 4, name: "DELL U2723QE", isBuiltin: false)
+        rig.system.displayList = [Self.laptop, Self.w270, dell]
+        rig.system.levels = [:]
+        rig.system.ddcLevels[4] = 0.6
+        rig.controller.start()
+        #expect(rig.controller.rows.map(\.control) == [.boostOnly, nil, .ddc])
     }
 
     // MARK: Connecting, disconnecting, the lid

@@ -14,6 +14,9 @@ enum BrightnessControl: Equatable, Sendable {
     case displayServices
     /// DDC/CI over the display cable, used only when DisplayServices can't and the monitor's reply is valid.
     case ddc
+    /// The built-in screen's fallback when DisplayServices fails (ADR 0014): macOS keeps 0–100%, and Sidekick
+    /// only adds the Boost on top. Never read or set through `DisplaySystem`.
+    case boostOnly
 }
 
 /// Everything Brightness needs from the displays. Mocked in tests.
