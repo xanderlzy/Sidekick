@@ -4,6 +4,15 @@
     <title>Sidekick</title>
     <language>en</language>
     <item>
+      <title>Sidekick 0.4.0</title>
+      <pubDate>Mon, 30 Nov 2026 22:26:45 +0800</pubDate>
+      <sparkle:version>5</sparkle:version>
+      <sparkle:shortVersionString>0.4.0</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
+      <description><![CDATA[<p>New Brightness tool: set each display&#x27;s brightness from a sun icon in the menu bar, including external monitors. On a MacBook Pro&#x27;s XDR screen, Boost goes past 100% (up to your chosen limit) and turns itself off when the Mac is hot or the battery is low. F1/F2 change the display under the pointer with Sidekick&#x27;s own indicator. Volume Mixer can now take over the volume keys too, with the same indicator. Turn Brightness on from Sidekick&#x27;s Home page.</p>]]></description>
+      <enclosure url="https://github.com/xanderlzy/sidekick/releases/download/v0.4.0/Sidekick-0.4.0.zip" sparkle:edSignature="BE9gzEww5YAYMkLNUUeeTTEFJXFqDstrSm1B3wY4X1XlyayoR00UOwVigUXasHpNRm4NHw2dRyMC0qW7DOM/BA==" length="2505432" type="application/octet-stream"/>
+    </item>
+    <item>
       <title>Sidekick 0.3.0</title>
       <pubDate>Thu, 26 Nov 2026 09:50:44 +0800</pubDate>
       <sparkle:version>4</sparkle:version>
