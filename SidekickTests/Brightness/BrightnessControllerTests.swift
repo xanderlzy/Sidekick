@@ -448,6 +448,35 @@ struct BrightnessControllerTests {
         #expect(reopened.boostLimit == 1.2)
     }
 
+    @Test func turningTheBoostOffStopsTheScreenAtFullBrightnessUntilItsTurnedBackOn() {
+        let rig = makeRig(level: 1)
+        rig.controller.start()
+        #expect(rig.controller.boostEnabled)
+        rig.controller.setLevel(1.5, of: 1)
+        rig.frames.run(seconds: 1)
+        #expect(rig.system.boost != nil)
+
+        rig.controller.boostEnabled = false
+        rig.frames.run(seconds: 1)
+        #expect(rig.system.boost == nil)
+        #expect(rig.controller.builtin?.level == 1)
+        #expect(rig.controller.builtin?.canBoost == false)
+        #expect(rig.controller.panelCanBoost)
+        rig.controller.setLevel(1.8, of: 1)
+        rig.frames.run(seconds: 1)
+        #expect(rig.system.boost == nil)
+
+        let reopened = BrightnessController(system: FakeDisplaySystem(), frames: FakeFrameDriver(),
+                                            watcher: FakeFrameDriver(), defaults: defaults)
+        #expect(!reopened.boostEnabled)
+
+        rig.controller.boostEnabled = true
+        #expect(rig.controller.builtin?.canBoost == true)
+        rig.controller.setLevel(1.5, of: 1)
+        rig.frames.run(seconds: 1)
+        #expect(rig.system.boost != nil)
+    }
+
     @Test func stoppingRemovesTheBoostAtOnce() {
         let rig = makeRig(level: 1)
         rig.controller.start()

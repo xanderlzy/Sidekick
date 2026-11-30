@@ -138,20 +138,27 @@ struct BrightnessSettingsView: View {
                         }
                     }
                 }
-                if controller.builtin?.canBoost == true {
+                if controller.builtin != nil, controller.panelCanBoost {
                     SettingsSection("Boost") {
-                        SettingsRow(title: "Boost limit",
-                                    detail: "Higher is brighter, but uses more power and runs warmer.") {
-                            HStack(spacing: 10) {
-                                Slider(value: $controller.boostLimit, in: BrightnessController.boostLimitRange,
-                                       step: 0.05)
-                                    .controlSize(.small)
-                                    .tint(Theme.fg(1))
-                                    .frame(width: 160)
-                                Text(BrightnessScale.percent(controller.boostLimit))
-                                    .font(Theme.Font.caption).monospacedDigit()
-                                    .foregroundStyle(Theme.fg(0.6))
-                                    .frame(width: 40, alignment: .trailing)
+                        SettingsRow(title: "Boost",
+                                    detail: "Lets the built-in XDR screen go past 100% from the slider and F2.") {
+                            Toggle("", isOn: $controller.boostEnabled).toggleStyle(MonoToggleStyle()).labelsHidden()
+                                .fixedSize()
+                        }
+                        if controller.boostEnabled {
+                            SettingsRow(title: "Boost limit",
+                                        detail: "Higher is brighter, but uses more power and runs warmer.") {
+                                HStack(spacing: 10) {
+                                    Slider(value: $controller.boostLimit, in: BrightnessController.boostLimitRange,
+                                           step: 0.05)
+                                        .controlSize(.small)
+                                        .tint(Theme.fg(1))
+                                        .frame(width: 160)
+                                    Text(BrightnessScale.percent(controller.boostLimit))
+                                        .font(Theme.Font.caption).monospacedDigit()
+                                        .foregroundStyle(Theme.fg(0.6))
+                                        .frame(width: 40, alignment: .trailing)
+                                }
                             }
                         }
                     }

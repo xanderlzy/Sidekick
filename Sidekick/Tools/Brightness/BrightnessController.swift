@@ -33,6 +33,7 @@ final class BrightnessController {
     static let boostLimitKey = "brightness.boostLimit"
     static let boostLimitRange = 1.2...2.0
     static let defaultBoostLimit = 1.6
+    static let boostEnabledKey = "brightness.boost"
     /// Easing time constant: a change is about 95% done after three of these.
     static let timeConstant = 0.08
     /// How long the frames keep running for the headroom to catch up with the Boost (it takes about 1.5 s).
@@ -56,6 +57,21 @@ final class BrightnessController {
         }
     }
     private var storedBoostLimit: Double
+
+    /// The user allows the Boost (on by default). Off, the built-in screen stops at 100% and any Boost is
+    /// removed at once.
+    var boostEnabled: Bool {
+        get { storedBoostEnabled }
+        set {
+            storedBoostEnabled = newValue
+            defaults.set(newValue, forKey: Self.boostEnabledKey)
+            boostSettingChanged()
+        }
+    }
+    private var storedBoostEnabled: Bool
+
+    /// The built-in panel has XDR headroom, whether or not the user allows the Boost.
+    var panelCanBoost: Bool { potentialHeadroom > 1.01 }
 
     /// The scale for the built-in display: the user's limit, capped by what the panel can show.
     var scale: BrightnessScale { BrightnessScale(limit: min(boostLimit, potentialHeadroom)) }
@@ -90,6 +106,7 @@ final class BrightnessController {
         self.frames = frames
         self.watcher = watcher
         self.defaults = defaults
+        storedBoostEnabled = defaults.object(forKey: Self.boostEnabledKey) as? Bool ?? true
         storedBoostLimit = Self.clampLimit(defaults.object(forKey: Self.boostLimitKey) as? Double
                                            ?? Self.defaultBoostLimit)
     }
@@ -199,11 +216,25 @@ final class BrightnessController {
         var canBoost = false
         if info.isBuiltin {
             potentialHeadroom = max(1, system.headroom(of: info.id).potential)
-            canBoost = potentialHeadroom > 1.01
+            canBoost = panelCanBoost && boostEnabled
         }
         glides[info.id] = Glide(current: level, lastSet: level)
         return BrightnessRow(id: info.id, name: info.name, level: level, canBoost: canBoost,
                              isBuiltin: info.isBuiltin, control: control)
+    }
+
+    /// Gives the built-in row the range the setting allows; turning the Boost off brings it down to 100%.
+    private func boostSettingChanged() {
+        guard let index = rows.firstIndex(where: { $0.isBuiltin && $0.control != nil }) else { return }
+        let row = rows[index]
+        let canBoost = panelCanBoost && boostEnabled
+        guard canBoost != row.canBoost else { return }
+        rows[index] = BrightnessRow(id: row.id, name: row.name, level: min(row.level, BrightnessScale.full),
+                                    canBoost: canBoost, isBuiltin: true, control: row.control)
+        if !canBoost {
+            dropBoost()
+            if row.isBoosted { glide(row.id) }
+        }
     }
 
     /// Exponential easing: frame-rate independent, and a new target mid-glide turns smoothly.
