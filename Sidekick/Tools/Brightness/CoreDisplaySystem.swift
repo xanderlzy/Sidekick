@@ -32,6 +32,7 @@ struct DisplayServices: Sendable {
 @MainActor
 final class CoreDisplaySystem: DisplaySystem {
     private let services = DisplayServices.shared
+    private let boost = XDRBoost()
 
     func displays() -> [DisplayInfo] {
         var ids = [CGDirectDisplayID](repeating: 0, count: 16)
@@ -48,9 +49,17 @@ final class CoreDisplaySystem: DisplaySystem {
         services?.setBrightness(value, of: display)
     }
 
+    func headroom(of display: CGDirectDisplayID) -> (potential: Double, current: Double) {
+        guard let screen = NSScreen.screen(for: display) else { return (1, 1) }
+        return (Double(screen.maximumPotentialExtendedDynamicRangeColorComponentValue),
+                Double(screen.maximumExtendedDynamicRangeColorComponentValue))
+    }
+
+    func applyBoost(_ factor: Double, on display: CGDirectDisplayID) { boost.apply(factor, on: display) }
+
+    func removeBoost() { boost.remove() }
+
     private static func name(of id: CGDirectDisplayID) -> String {
-        let key = NSDeviceDescriptionKey("NSScreenNumber")
-        let screen = NSScreen.screens.first { ($0.deviceDescription[key] as? NSNumber)?.uint32Value == id }
-        return screen?.localizedName ?? (CGDisplayIsBuiltin(id) != 0 ? "Built-in Display" : "Display")
+        return NSScreen.screen(for: id)?.localizedName ?? (CGDisplayIsBuiltin(id) != 0 ? "Built-in Display" : "Display")
     }
 }

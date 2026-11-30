@@ -9,6 +9,13 @@ final class FakeDisplaySystem: DisplaySystem {
     /// What each display's brightness is (0…1). Missing means it can't be read.
     var levels: [CGDirectDisplayID: Double] = [1: 0.5]
     private(set) var setCalls: [(CGDirectDisplayID, Double)] = []
+    /// The most the panel could ever show (16 on an M4 Pro XDR screen); 1 means no XDR.
+    var potentialHeadroom: Double = 16
+    /// What macOS has granted so far. It ramps up after the Boost starts, so tests raise it by hand.
+    var currentHeadroom: Double = 16
+    /// The Boost factor on screen, or nil when the colours are the system's own.
+    private(set) var boost: Double?
+    private(set) var boostCalls: [Double] = []
 
     func displays() -> [DisplayInfo] { displayList }
     func brightness(of display: CGDirectDisplayID) -> Double? { levels[display] }
@@ -16,6 +23,17 @@ final class FakeDisplaySystem: DisplaySystem {
         setCalls.append((display, value))
         levels[display] = value
     }
+
+    func headroom(of display: CGDirectDisplayID) -> (potential: Double, current: Double) {
+        (potentialHeadroom, currentHeadroom)
+    }
+
+    func applyBoost(_ factor: Double, on display: CGDirectDisplayID) {
+        boost = factor
+        boostCalls.append(factor)
+    }
+
+    func removeBoost() { boost = nil }
 }
 
 /// Frames delivered by hand, so easing is tested without real time.

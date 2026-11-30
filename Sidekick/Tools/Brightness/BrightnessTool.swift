@@ -28,7 +28,7 @@ final class BrightnessTool: Tool {
     }
 
     var pages: [ToolPage] {
-        [ToolPage(id: "settings", title: "Settings") { AnyView(BrightnessSettingsView()) }]
+        [ToolPage(id: "settings", title: "Settings") { [controller] in AnyView(BrightnessSettingsView(controller: controller)) }]
     }
 
     func start() {
@@ -47,12 +47,32 @@ final class BrightnessTool: Tool {
 }
 
 struct BrightnessSettingsView: View {
+    @Bindable var controller: BrightnessController
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Theme.Space.section) {
                 PageHeader("Brightness")
                 Text("Set each display's brightness from the sun icon in the menu bar.")
                     .font(Theme.Font.body).foregroundStyle(Theme.fg(0.7))
+                if controller.builtin?.canBoost == true {
+                    SettingsSection("Boost") {
+                        SettingsRow(title: "Boost limit",
+                                    detail: "Higher is brighter, but uses more power and runs warmer.") {
+                            HStack(spacing: 10) {
+                                Slider(value: $controller.boostLimit, in: BrightnessController.boostLimitRange,
+                                       step: 0.05)
+                                    .controlSize(.small)
+                                    .tint(Theme.fg(1))
+                                    .frame(width: 160)
+                                Text("\(Int((controller.boostLimit * 100).rounded()))%")
+                                    .font(Theme.Font.caption).monospacedDigit()
+                                    .foregroundStyle(Theme.fg(0.6))
+                                    .frame(width: 40, alignment: .trailing)
+                            }
+                        }
+                    }
+                }
             }
             .frame(maxWidth: 560, alignment: .leading)
         }

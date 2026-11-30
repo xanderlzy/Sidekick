@@ -16,6 +16,9 @@ final class BrightnessStatusItem: NSObject, StatusMenuBar, NSMenuDelegate {
     private(set) var isOpen = false
     /// Bumped on close and remove, so a queued observation hop from an earlier opening does nothing.
     private var generation = 0
+    /// Bumped on remove, so the icon stops following the controller.
+    private var iconGeneration = 0
+    private var showsBoost = false
 
     var isInstalled: Bool { item != nil }
 
@@ -27,12 +30,7 @@ final class BrightnessStatusItem: NSObject, StatusMenuBar, NSMenuDelegate {
     func install() {
         guard item == nil else { return }
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-        if let button = item.button {
-            let image = NSImage(systemSymbolName: "sun.max", accessibilityDescription: "Brightness")
-            image?.isTemplate = true
-            button.image = image
-            button.setAccessibilityLabel("Brightness")
-        }
+        item.button?.setAccessibilityLabel("Brightness")
         let menu = NSMenu(title: "Brightness")
         menu.autoenablesItems = false
         menu.minimumWidth = MenuMetrics.width
@@ -40,11 +38,14 @@ final class BrightnessStatusItem: NSObject, StatusMenuBar, NSMenuDelegate {
         item.menu = menu
         self.item = item
         self.menu = menu
+        setIcon(boosted: false)
+        followIcon(iconGeneration)
     }
 
     /// Closes the menu at once, stops every update and drops the item. Idempotent.
     func remove() {
         generation += 1
+        iconGeneration += 1
         if isOpen { menu?.cancelTrackingWithoutAnimation() }
         isOpen = false
         controller.watch(false)
@@ -80,9 +81,31 @@ final class BrightnessStatusItem: NSObject, StatusMenuBar, NSMenuDelegate {
 
     // MARK: Updates
 
+    /// `sun.max.fill` while the Boost is on. Follows the controller for as long as the item is installed.
+    private func followIcon(_ generation: Int) {
+        guard isInstalled, generation == iconGeneration else { return }
+        setIcon(boosted: (controller.builtin?.level ?? 0) > 1)
+        withObservationTracking {
+            _ = controller.builtin
+        } onChange: { [weak self] in
+            RunLoop.main.perform(inModes: [.common]) { [weak self] in
+                MainActor.assumeIsolated { self?.followIcon(generation) }
+            }
+        }
+    }
+
+    private func setIcon(boosted: Bool) {
+        guard let button = item?.button, button.image == nil || boosted != showsBoost else { return }
+        showsBoost = boosted
+        let image = NSImage(systemSymbolName: boosted ? "sun.max.fill" : "sun.max", accessibilityDescription: "Brightness")
+        image?.isTemplate = true
+        button.image = image
+    }
+
     private func observe(_ generation: Int) {
         withObservationTracking {
             _ = controller.builtin
+            _ = controller.scale
         } onChange: { [weak self] in
             RunLoop.main.perform(inModes: [.common]) { [weak self] in
                 MainActor.assumeIsolated { self?.changed(generation) }
@@ -92,7 +115,11 @@ final class BrightnessStatusItem: NSObject, StatusMenuBar, NSMenuDelegate {
 
     private func changed(_ generation: Int) {
         guard isOpen, generation == self.generation else { return }
-        if let builtin = controller.builtin, let row { row.configure(builtin) } else { rebuild() }
+        if let builtin = controller.builtin, let row, row.fits(builtin) {
+            row.configure(builtin, scale: controller.scale)
+        } else {
+            rebuild()
+        }
         observe(generation)
     }
 
@@ -102,9 +129,9 @@ final class BrightnessStatusItem: NSObject, StatusMenuBar, NSMenuDelegate {
         row = nil
         menu.addItem(viewItem(MenuHeaderView(title: "Brightness")))
         if let builtin = controller.builtin {
-            let view = BrightnessRowView()
+            let view = BrightnessRowView(canBoost: builtin.canBoost)
             view.onChange = { [weak self] value in self?.controller.setLevel(value) }
-            view.configure(builtin)
+            view.configure(builtin, scale: controller.scale)
             row = view
             menu.addItem(viewItem(view))
         } else {
@@ -127,7 +154,8 @@ final class BrightnessStatusItem: NSObject, StatusMenuBar, NSMenuDelegate {
     @objc private func showSettings() { openSettings() }
 }
 
-/// One display: its name, then a sun glyph, slider and percentage.
+/// One display: its name, then a sun glyph, slider and percentage. On an XDR screen the slider runs on past
+/// 100% into the Boost, with a tick mark at 100%.
 final class BrightnessRowView: NSView {
     var onChange: ((Double) -> Void)?
 
@@ -136,8 +164,17 @@ final class BrightnessRowView: NSView {
     private let slider = MenuSlider.make()
     private let percent = makeMenuLabel(MenuMetrics.percentFont, .secondaryLabelColor)
 
-    init() {
-        super.init(frame: NSRect(x: 0, y: 0, width: MenuMetrics.width, height: 46))
+    private let canBoost: Bool
+
+    init(canBoost: Bool) {
+        self.canBoost = canBoost
+        super.init(frame: NSRect(x: 0, y: 0, width: MenuMetrics.width, height: canBoost ? 52 : 46))
+        if canBoost {
+            slider.maxValue = 2
+            // Ticks at 0, 100% and the limit; the middle one marks where the Boost starts.
+            slider.numberOfTickMarks = 3
+            slider.tickMarkPosition = .below
+        }
         let image = NSImage(systemSymbolName: "sun.max", accessibilityDescription: nil)?
             .withSymbolConfiguration(.init(pointSize: 12, weight: .regular))
         image?.isTemplate = true
@@ -154,11 +191,17 @@ final class BrightnessRowView: NSView {
 
     override var isFlipped: Bool { true }
 
-    func configure(_ row: BrightnessRow) {
+    private var scale = BrightnessScale(limit: 1)
+
+    /// Whether this view was built for `row`'s range; if not, the menu builds a new one.
+    func fits(_ row: BrightnessRow) -> Bool { row.canBoost == canBoost }
+
+    func configure(_ row: BrightnessRow, scale: BrightnessScale) {
+        self.scale = scale
         name.stringValue = row.name
         slider.setAccessibilityLabel("\(row.name) brightness")
         if !slider.isTracking { slider.doubleValue = row.level }
-        percent.stringValue = MenuFormat.percent(slider.doubleValue)
+        percent.stringValue = scale.percent(at: slider.doubleValue)
         layoutContent()
     }
 
@@ -176,13 +219,14 @@ final class BrightnessRowView: NSView {
         let line2 = line1 + 20
         glyph.frame = NSRect(x: m.inset, y: line2 + 1, width: m.icon, height: m.icon)
         let percentX = bounds.width - m.inset - m.percentWidth
-        slider.frame = NSRect(x: m.textX, y: line2, width: percentX - m.percentGap - m.textX, height: 18)
+        slider.frame = NSRect(x: m.textX, y: line2, width: percentX - m.percentGap - m.textX,
+                              height: canBoost ? 24 : 18)
         let height = percent.intrinsicContentSize.height
         percent.frame = NSRect(x: percentX, y: line2 + (18 - height) / 2, width: m.percentWidth, height: height)
     }
 
     @objc private func slide() {
-        percent.stringValue = MenuFormat.percent(slider.doubleValue)
+        percent.stringValue = scale.percent(at: slider.doubleValue)
         onChange?(slider.doubleValue)
     }
 }

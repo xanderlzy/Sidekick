@@ -17,9 +17,12 @@ struct BrightnessControllerTests {
         system.levels = [1: level]
         let frames = FakeFrameDriver()
         let watcher = FakeFrameDriver()
-        return Rig(controller: BrightnessController(system: system, frames: frames, watcher: watcher),
+        return Rig(controller: BrightnessController(system: system, frames: frames, watcher: watcher,
+                                                    defaults: defaults),
                    system: system, frames: frames, watcher: watcher)
     }
+
+    private let defaults = UserDefaults(suiteName: "BrightnessControllerTests-\(UUID())")!
 
     @Test func startShowsTheBuiltInDisplayAtItsCurrentBrightness() {
         let rig = makeRig(level: 0.7)
@@ -55,10 +58,12 @@ struct BrightnessControllerTests {
 
     @Test func levelsAreClampedToTheDisplaysRange() {
         let rig = makeRig(level: 0.5)
+        rig.system.potentialHeadroom = 1 // no XDR
         rig.controller.start()
         rig.controller.setLevel(1.4)
         rig.frames.run(seconds: 1)
         #expect(rig.system.levels[1] == 1)
+        #expect(rig.system.boost == nil)
         rig.controller.setLevel(-0.3)
         rig.frames.run(seconds: 1)
         #expect(rig.system.levels[1] == 0)
@@ -176,5 +181,111 @@ struct BrightnessControllerTests {
         #expect(rig.controller.builtin?.level == 0.8)
         rig.frames.run(seconds: 1)
         #expect(rig.system.levels[1] == 0.8)
+    }
+
+    // MARK: Boost
+
+    @Test func anXDRScreenCanBoostAndOthersCant() {
+        let xdr = makeRig()
+        xdr.controller.start()
+        #expect(xdr.controller.builtin?.canBoost == true)
+        #expect(xdr.controller.builtin?.maxLevel == 2)
+
+        let plain = makeRig()
+        plain.system.potentialHeadroom = 1
+        plain.controller.start()
+        #expect(plain.controller.builtin?.canBoost == false)
+        #expect(plain.controller.builtin?.maxLevel == 1)
+    }
+
+    @Test func aboveFullBrightnessTheScreenIsBoostedOnTheWayToTheLimit() {
+        let rig = makeRig(level: 0.8)
+        rig.controller.start()
+        rig.controller.setLevel(1.5) // halfway into the Boost; the default limit is 160%
+        rig.frames.run(seconds: 1)
+        #expect(rig.system.levels[1] == 1)
+        #expect(abs((rig.system.boost ?? 0) - 1.3) < 0.0001)
+
+        rig.controller.setLevel(2)
+        rig.frames.run(seconds: 1)
+        #expect(abs((rig.system.boost ?? 0) - 1.6) < 0.0001)
+    }
+
+    @Test func goingBackBelowFullBrightnessRemovesTheBoost() {
+        let rig = makeRig(level: 0.8)
+        rig.controller.start()
+        rig.controller.setLevel(1.5)
+        rig.frames.run(seconds: 1)
+        rig.controller.setLevel(0.6)
+        rig.frames.run(seconds: 1)
+        #expect(rig.system.boost == nil)
+        #expect(rig.system.levels[1] == 0.6)
+    }
+
+    @Test func theBoostNeverExceedsTheHeadroomAndFollowsItAsItRamps() {
+        let rig = makeRig(level: 1)
+        rig.system.currentHeadroom = 1.07 // the moment the HDR pixel appears
+        rig.controller.start()
+        rig.controller.setLevel(2)
+        rig.frames.run(seconds: 0.1)
+        #expect(rig.system.boostCalls.allSatisfy { $0 <= 1.07 + 1e-9 })
+        #expect(rig.frames.isRunning)
+
+        rig.system.currentHeadroom = 1.43
+        rig.frames.run(seconds: 0.1)
+        #expect(rig.system.boostCalls.allSatisfy { $0 <= 1.43 + 1e-9 })
+        rig.system.currentHeadroom = 7.12
+        rig.frames.run(seconds: 1)
+        #expect(abs((rig.system.boost ?? 0) - 1.6) < 0.0001)
+        #expect(!rig.frames.isRunning)
+    }
+
+    @Test func theLimitIsAlsoCappedByWhatThePanelCanShow() {
+        let rig = makeRig(level: 1)
+        rig.system.potentialHeadroom = 1.4
+        rig.controller.start()
+        rig.controller.setLevel(2)
+        rig.frames.run(seconds: 1)
+        #expect(abs((rig.system.boost ?? 0) - 1.4) < 0.0001)
+    }
+
+    @Test func theBoostLimitIsSavedClampedAndMovesTheTopOfTheSlider() {
+        let rig = makeRig(level: 1)
+        rig.controller.start()
+        #expect(rig.controller.boostLimit == 1.6)
+        rig.controller.setLevel(2)
+        rig.frames.run(seconds: 1)
+        rig.controller.boostLimit = 2
+        rig.frames.run(seconds: 1)
+        #expect(abs((rig.system.boost ?? 0) - 2) < 0.0001)
+
+        rig.controller.boostLimit = 5
+        #expect(rig.controller.boostLimit == 2)
+        rig.controller.boostLimit = 1
+        #expect(rig.controller.boostLimit == 1.2)
+        let reopened = BrightnessController(system: FakeDisplaySystem(), frames: FakeFrameDriver(),
+                                            watcher: FakeFrameDriver(), defaults: defaults)
+        #expect(reopened.boostLimit == 1.2)
+    }
+
+    @Test func stoppingRemovesTheBoostAtOnce() {
+        let rig = makeRig(level: 1)
+        rig.controller.start()
+        rig.controller.setLevel(1.8)
+        rig.frames.run(seconds: 1)
+        #expect(rig.system.boost != nil)
+        rig.controller.stop()
+        #expect(rig.system.boost == nil)
+    }
+
+    @Test func whileBoostedTheWatcherKeepsTheBoost() {
+        let rig = makeRig(level: 1)
+        rig.controller.start()
+        rig.controller.watch(true)
+        rig.controller.setLevel(1.5)
+        rig.frames.run(seconds: 1)
+        rig.watcher.run(seconds: 1.0 / 30) // macOS still reports 100%
+        #expect(rig.controller.builtin?.level == 1.5)
+        #expect(rig.system.boost != nil)
     }
 }
