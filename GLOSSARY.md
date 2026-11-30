@@ -121,6 +121,9 @@ Dropping the Boost back to 100% because the Mac is too hot or its battery is low
 **Target display**:
 The display under the mouse pointer when F1/F2 is pressed. Brightness keys always act on it.
 
+**Brightness keys**:
+Brightness's takeover of F1/F2 (on by default, needs Accessibility). They step the target display in macOS's 16 steps, then 8 more through the Boost on the built-in XDR screen, and show the indicator.
+
 **Can't change**:
 The state of a display whose brightness Sidekick can't set, by either DisplayServices or DDC. The display still has a row in the menu, but it is greyed out.
 

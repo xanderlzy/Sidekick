@@ -15,6 +15,7 @@
 		04289C44ECCBF17724854E11 /* OnboardingFlowTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F3B87F76E629BB320E212D1B /* OnboardingFlowTests.swift */; };
 		06584ECFB2D0B769D877CB7C /* RestoreStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD430A1D0FB68D374C524D19 /* RestoreStoreTests.swift */; };
 		0725038A637ADC5788DAA01D /* Polisher.swift in Sources */ = {isa = PBXBuildFile; fileRef = 484B9F6A431F76D236163A0B /* Polisher.swift */; };
+		08247061F2360FEBC9535599 /* BrightnessKeys.swift in Sources */ = {isa = PBXBuildFile; fileRef = D8872EC8FE729A55941AB8BF /* BrightnessKeys.swift */; };
 		09FC02BFDAB0132B28DBA8C4 /* AudioExtractor.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC912EB1BF658354A05DDBEA /* AudioExtractor.swift */; };
 		0A5CF3E18A2746B7DFB90926 /* TranscribeQueue.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4B542862BA4AF3BC5CA556FC /* TranscribeQueue.swift */; };
 		0A742B7732BD363763CAD26B /* WindowAction.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9484DF6838A372E3C0C7F9B5 /* WindowAction.swift */; };
@@ -79,6 +80,7 @@
 		4F917AC4A926B732ADDEA3EA /* SidekickApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 031566B2F03B372AA109F61F /* SidekickApp.swift */; };
 		5728DDBF6A0634CC602DC974 /* Transcript.swift in Sources */ = {isa = PBXBuildFile; fileRef = 61E29CEC676849E5242CDB2E /* Transcript.swift */; };
 		57FFF84589CC744B9C5D250B /* BrightnessMenuModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4369F0CB7BDC2F118915B273 /* BrightnessMenuModel.swift */; };
+		582C3B24D6EBB81555AA53FA /* BrightnessKeysTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B8C0B16531B6CEB55D81DCC7 /* BrightnessKeysTests.swift */; };
 		585FEC296F73B90643C0FBBF /* HomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0B0AA797CACACCB0667D1E65 /* HomeView.swift */; };
 		5961B4BF1EED65157541F7D0 /* AppleTranscriber.swift in Sources */ = {isa = PBXBuildFile; fileRef = 081D03DF0081F15C5D3FBA6C /* AppleTranscriber.swift */; };
 		59E763C55132A68CE163074A /* AppTap.swift in Sources */ = {isa = PBXBuildFile; fileRef = 62866F5D2E95EE9091E44132 /* AppTap.swift */; };
@@ -348,6 +350,7 @@
 		B56ED1D22A7B3AD59B050C1F /* TapLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TapLayout.swift; sourceTree = "<group>"; };
 		B613600EE9307BC52AE8BF58 /* SmokeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SmokeTests.swift; sourceTree = "<group>"; };
 		B72779E077965D6B6AD8D68A /* TranscriptStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TranscriptStore.swift; sourceTree = "<group>"; };
+		B8C0B16531B6CEB55D81DCC7 /* BrightnessKeysTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BrightnessKeysTests.swift; sourceTree = "<group>"; };
 		B9FD4AD6928CABFAB437FB4D /* MixerMenuModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MixerMenuModel.swift; sourceTree = "<group>"; };
 		BBD6A6CCFEF7715017A22ED7 /* SetupSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SetupSheet.swift; sourceTree = "<group>"; };
 		BC1DBA9E1BFDCAB25485B9FD /* SoundsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SoundsTests.swift; sourceTree = "<group>"; };
@@ -379,6 +382,7 @@
 		D3B2937DF90CCB04E728900D /* WindowManagerTool.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindowManagerTool.swift; sourceTree = "<group>"; };
 		D62DA5FBB7E5652F3C62E8CC /* IndicatorContentTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IndicatorContentTests.swift; sourceTree = "<group>"; };
 		D6A5898E089CFE1E23F08A3F /* RetentionPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RetentionPolicyTests.swift; sourceTree = "<group>"; };
+		D8872EC8FE729A55941AB8BF /* BrightnessKeys.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BrightnessKeys.swift; sourceTree = "<group>"; };
 		DB4AA1A19A562F14B288226B /* VolumeMixerSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VolumeMixerSettingsView.swift; sourceTree = "<group>"; };
 		DF89FFB34DBC0536B999CF40 /* MicrophoneStep.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MicrophoneStep.swift; sourceTree = "<group>"; };
 		E0EF614EA500E4A5568EFFD0 /* SnapAreasTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SnapAreasTests.swift; sourceTree = "<group>"; };
@@ -825,6 +829,7 @@
 			isa = PBXGroup;
 			children = (
 				5EB852EAE82D3D5896046BDF /* BrightnessControllerTests.swift */,
+				B8C0B16531B6CEB55D81DCC7 /* BrightnessKeysTests.swift */,
 				183D37AC5C3AB3EE1C7B76E6 /* BrightnessMenuModelTests.swift */,
 				4633B095ED4289506971F211 /* BrightnessScaleTests.swift */,
 				79DCE77B31F83AD837B76409 /* BrightnessToolTests.swift */,
@@ -838,6 +843,7 @@
 			isa = PBXGroup;
 			children = (
 				CBB09E94F416F74CADA99ACF /* BrightnessController.swift */,
+				D8872EC8FE729A55941AB8BF /* BrightnessKeys.swift */,
 				4369F0CB7BDC2F118915B273 /* BrightnessMenuModel.swift */,
 				0097C619D1FC19DB8E91459A /* BrightnessScale.swift */,
 				2CAF24B6A6725C68D5AEFE06 /* BrightnessStatusItem.swift */,
@@ -1039,6 +1045,7 @@
 				7A24FD3B526D1FA3A5E69A6B /* AudioSystem.swift in Sources */,
 				8E4E8601D49CA2958B578098 /* AutoAdvance.swift in Sources */,
 				87F637F0CD7F940DF011ABCE /* BrightnessController.swift in Sources */,
+				08247061F2360FEBC9535599 /* BrightnessKeys.swift in Sources */,
 				57FFF84589CC744B9C5D250B /* BrightnessMenuModel.swift in Sources */,
 				34A5935ADC57938190F32EFB /* BrightnessScale.swift in Sources */,
 				2EE6A0DE8D82D458563FADE0 /* BrightnessStatusItem.swift in Sources */,
@@ -1159,6 +1166,7 @@
 				D9D91A931B6CD1D45033E0D1 /* AudioExtractorTests.swift in Sources */,
 				2B36AEA600DF0D84133CB8C5 /* AutoAdvanceTests.swift in Sources */,
 				8E89402A98CAAA9EBA77C28F /* BrightnessControllerTests.swift in Sources */,
+				582C3B24D6EBB81555AA53FA /* BrightnessKeysTests.swift in Sources */,
 				838FF11F1ACAE0B3479EF00D /* BrightnessMenuModelTests.swift in Sources */,
 				EB96E2E83E17FF9BBB41C98F /* BrightnessScaleTests.swift in Sources */,
 				68B2965D8752E266EB00A0A4 /* BrightnessToolTests.swift in Sources */,

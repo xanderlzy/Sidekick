@@ -19,14 +19,20 @@ struct BrightnessToolTests {
         let system: FakeDisplaySystem
         let frames: FakeFrameDriver
         let bar: FakeStatusMenuBar
+        let tap: FakeKeyTap
+        let indicator: FakeIndicator
     }
 
     private func makeRig() -> Rig {
         let system = FakeDisplaySystem()
         let frames = FakeFrameDriver()
         let bar = FakeStatusMenuBar()
-        let tool = BrightnessTool(system: system, frames: frames, watcher: FakeFrameDriver(), menuBar: { _ in bar })
-        return Rig(tool: tool, system: system, frames: frames, bar: bar)
+        let tap = FakeKeyTap()
+        let indicator = FakeIndicator()
+        let tool = BrightnessTool(system: system, frames: frames, watcher: FakeFrameDriver(), menuBar: { _ in bar },
+                                  mediaKeys: MediaKeys(tap: tap), indicator: indicator, targetDisplay: { 1 },
+                                  defaults: defaults)
+        return Rig(tool: tool, system: system, frames: frames, bar: bar, tap: tap, indicator: indicator)
     }
 
     @Test func identity() {
@@ -35,8 +41,8 @@ struct BrightnessToolTests {
         #expect(tool.name == "Brightness")
         #expect(tool.symbol == "sun.max")
         #expect(tool.summary == "Set each display's brightness from the menu bar.")
-        #expect(tool.permissions.isEmpty)
-        #expect(tool.setupSteps.isEmpty)
+        #expect(tool.permissions == [.accessibility])
+        #expect(tool.setupSteps == [.accessibility])
         #expect(tool.menuItems.isEmpty)
         #expect(tool.pages.map(\.id) == ["settings"])
         #expect(tool.pages.map(\.title) == ["Settings"])
@@ -60,6 +66,44 @@ struct BrightnessToolTests {
         #expect(!rig.bar.isInstalled)
         #expect(!rig.frames.isRunning)
         #expect(rig.tool.controller.builtin == nil)
+        #expect(!rig.tap.isRunning)
+    }
+
+    @Test func brightnessKeysAreOnByDefaultAndShowSidekicksIndicator() {
+        let rig = makeRig()
+        defer { rig.tool.stop() }
+        #expect(rig.tool.brightnessKeys)
+        #expect(!rig.tap.isRunning) // off means off
+        rig.tool.start()
+        #expect(rig.tap.press(.brightnessUp) == (true, true))
+        #expect(rig.tool.controller.builtin?.level == 0.5625)
+        #expect(rig.indicator.shown.count == 1)
+        #expect(rig.tap.press(.volumeUp) == (false, false))
+    }
+
+    @Test func withTheSwitchOffMacOSKeepsTheKeysAndNoAccessibilityIsNeeded() {
+        let rig = makeRig()
+        defer { rig.tool.stop() }
+        rig.tool.start()
+        rig.tool.setBrightnessKeys(false)
+        #expect(!rig.tap.isRunning)
+        #expect(rig.tool.permissions.isEmpty)
+        #expect(rig.tool.setupSteps.isEmpty)
+        #expect(defaults.object(forKey: BrightnessTool.brightnessKeysKey) as? Bool == false)
+        rig.tool.setBrightnessKeys(true)
+        #expect(rig.tap.isRunning)
+        #expect(rig.tool.permissions == [.accessibility])
+    }
+
+    @Test func grantingAccessibilityStartsTheKeysWithoutARestart() {
+        let rig = makeRig()
+        defer { rig.tool.stop() }
+        rig.tap.allowed = false
+        rig.tool.start()
+        #expect(!rig.tap.isRunning)
+        rig.tap.allowed = true
+        rig.tool.accessibilityGranted()
+        #expect(rig.tap.isRunning)
     }
 
     @Test func startStopIdempotent() {

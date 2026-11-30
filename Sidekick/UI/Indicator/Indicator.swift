@@ -15,11 +15,24 @@ enum SpeakerGlyph {
     }
 }
 
-/// What the indicator shows: a symbol, a bar filled to `fill` (0…1) and a label such as "56%".
+/// What the indicator shows: a symbol, a bar filled to `fill` (0…1) and a label such as "56%". Volume and
+/// brightness share it, so both keys look the same.
 struct IndicatorContent: Equatable {
     let symbol: String
     let fill: Double
     let label: String
+    /// A tick on the bar (0…1), such as where the Boost starts. Nil for a plain bar.
+    let mark: Double?
+    /// Shown in place of the bar and label, such as why a display can't be changed.
+    let message: String?
+
+    init(symbol: String, fill: Double, label: String, mark: Double? = nil, message: String? = nil) {
+        self.symbol = symbol
+        self.fill = fill
+        self.label = label
+        self.mark = mark
+        self.message = message
+    }
 
     static func volume(level: Double, muted: Bool) -> IndicatorContent {
         let shown = muted ? 0 : min(max(level, 0), 1)
@@ -96,22 +109,44 @@ final class Indicator: IndicatorShowing {
 struct IndicatorView: View {
     let state: Indicator.State
     private let barWidth: CGFloat = 150
+    private let labelWidth: CGFloat = 40
+
+    private var bar: some View {
+        ZStack(alignment: .leading) {
+            Capsule().fill(Theme.fg(0.14))
+            Capsule().fill(Theme.fg(1)).frame(width: max(6, state.content.fill * barWidth))
+        }
+        .frame(width: barWidth, height: 6)
+        .overlay(alignment: .leading) {
+            if let mark = state.content.mark {
+                // A notch through the bar: paper over the filled part, ink over the empty part.
+                Capsule()
+                    .fill(state.content.fill >= mark ? Theme.bg(1) : Theme.fg(0.4))
+                    .frame(width: 2, height: 10)
+                    .offset(x: mark * barWidth - 1)
+            }
+        }
+    }
 
     var body: some View {
         HStack(spacing: 12) {
             Image(systemName: state.content.symbol)
                 .font(.system(size: 14, weight: .medium))
                 .contentTransition(.symbolEffect(.replace))
-                .frame(width: 22)
-            ZStack(alignment: .leading) {
-                Capsule().fill(Theme.fg(0.14))
-                Capsule().fill(Theme.fg(1)).frame(width: max(6, state.content.fill * barWidth))
+                .frame(width: 22, height: 18) // a fixed box, so every symbol gives the same pill
+            if let message = state.content.message {
+                // The bar and label's width, so the pill stays the same size.
+                Text(message)
+                    .font(Theme.Font.caption)
+                    .lineLimit(1).minimumScaleFactor(0.8)
+                    .frame(width: barWidth + 12 + labelWidth, height: 14, alignment: .leading)
+            } else {
+                bar
+                Text(state.content.label)
+                    .font(Theme.Font.caption).monospacedDigit()
+                    .contentTransition(.numericText())
+                    .frame(width: labelWidth, alignment: .trailing)
             }
-            .frame(width: barWidth, height: 6)
-            Text(state.content.label)
-                .font(Theme.Font.caption).monospacedDigit()
-                .contentTransition(.numericText())
-                .frame(width: 40, alignment: .trailing)
         }
         .foregroundStyle(Theme.fg(1))
         .padding(.horizontal, 16)
