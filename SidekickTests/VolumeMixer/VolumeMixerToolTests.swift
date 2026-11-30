@@ -28,6 +28,7 @@ struct VolumeMixerToolTests {
         let system: FakeAudioSystem
         let bar: FakeMenuBar
         let volume: FakeSystemVolume
+        let tap: FakeKeyTap
     }
 
     private func makeRig(stored: [String: AppVolume] = [:]) -> Rig {
@@ -39,11 +40,14 @@ struct VolumeMixerToolTests {
         system.apps = [RunningApp(pid: 2108, bundleID: music, name: "Music")]
         let bar = FakeMenuBar()
         let volume = FakeSystemVolume()
+        let tap = FakeKeyTap()
         let tool = VolumeMixerTool(defaults: defaults, system: system,
                                    permission: { [system] in await system.checkPermission() },
                                    systemVolumeControl: volume,
-                                   menuBar: { _, _ in bar })
-        return Rig(tool: tool, system: system, bar: bar, volume: volume)
+                                   menuBar: { _, _ in bar },
+                                   mediaKeys: MediaKeys(tap: tap), keyTarget: FakeOutput(),
+                                   indicator: FakeIndicator())
+        return Rig(tool: tool, system: system, bar: bar, volume: volume, tap: tap)
     }
 
     @Test func identity() {
@@ -122,5 +126,57 @@ struct VolumeMixerToolTests {
     @Test func rememberedNames() {
         #expect(RememberedVolume.name(for: AppGrouping.webContentKey) == "Web content")
         #expect(RememberedVolume.name(for: "no.such.bundle.id.zzz") == "no.such.bundle.id.zzz")
+    }
+
+    // MARK: Volume keys
+
+    @Test func volumeKeysAreOffByDefaultAndNeedNoAccessibility() async {
+        let rig = makeRig()
+        defer { rig.tool.stop() }
+        rig.tool.start()
+        await rig.tool.controller.settle()
+        #expect(!rig.tool.volumeKeys)
+        #expect(!rig.tap.isRunning)
+        #expect(rig.tool.permissions == [.systemAudio])
+        #expect(rig.tool.setupSteps == [.systemAudio])
+    }
+
+    @Test func turningVolumeKeysOnTakesTheKeysAndNeedsAccessibility() async {
+        let rig = makeRig()
+        defer { rig.tool.stop() }
+        rig.tool.start()
+        await rig.tool.controller.settle()
+        rig.tool.setVolumeKeys(true)
+        #expect(rig.tap.isRunning)
+        #expect(rig.tap.press(.volumeUp).down)
+        #expect(rig.tool.permissions == [.systemAudio, .accessibility])
+        #expect(rig.tool.setupSteps == [.systemAudio, .accessibility])
+        rig.tool.setVolumeKeys(false)
+        #expect(!rig.tap.isRunning)
+    }
+
+    @Test func volumeKeysOnlyRunWhileTheToolIsOn() async {
+        let rig = makeRig()
+        rig.tool.setVolumeKeys(true)
+        #expect(!rig.tap.isRunning)
+        rig.tool.start()
+        await rig.tool.controller.settle()
+        #expect(rig.tap.isRunning)
+        rig.tool.stop()
+        #expect(!rig.tap.isRunning)
+        #expect(rig.tool.volumeKeys) // the switch itself is remembered
+    }
+
+    @Test func grantingAccessibilityStartsTheKeys() async {
+        let rig = makeRig()
+        defer { rig.tool.stop() }
+        rig.tap.allowed = false
+        rig.tool.setVolumeKeys(true)
+        rig.tool.start()
+        await rig.tool.controller.settle()
+        #expect(!rig.tap.isRunning)
+        rig.tap.allowed = true
+        rig.tool.accessibilityGranted()
+        #expect(rig.tap.isRunning)
     }
 }
