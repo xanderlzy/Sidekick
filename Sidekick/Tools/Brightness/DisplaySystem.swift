@@ -16,11 +16,3 @@ protocol DisplaySystem: AnyObject {
     func brightness(of display: CGDirectDisplayID) -> Double?
     func setBrightness(_ value: Double, of display: CGDirectDisplayID)
 }
-
-/// Calls a tick with the seconds since the last frame, about 120 times a second, until stopped.
-@MainActor
-protocol FrameDriver: AnyObject {
-    var isRunning: Bool { get }
-    func start(_ tick: @escaping @MainActor (Double) -> Void)
-    func stop()
-}

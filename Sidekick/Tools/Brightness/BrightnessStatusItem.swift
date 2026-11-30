@@ -4,7 +4,7 @@ import Observation
 /// A `sun.max` status item with a native `NSMenu`, built from the same rows as Volume Mixer's menu
 /// (ADR 0009). While the menu is open (and only then) it follows the controller and updates in place.
 @MainActor
-final class BrightnessStatusItem: NSObject, BrightnessMenuBar, NSMenuDelegate {
+final class BrightnessStatusItem: NSObject, StatusMenuBar, NSMenuDelegate {
     static let settingsTitle = "Brightness Settings…"
 
     private let controller: BrightnessController
@@ -155,13 +155,8 @@ final class BrightnessRowView: NSView {
         name.stringValue = row.name
         slider.setAccessibilityLabel("\(row.name) brightness")
         if !slider.isTracking { slider.doubleValue = row.level }
-        percent.stringValue = Self.percent(slider.doubleValue)
+        percent.stringValue = MenuFormat.percent(slider.doubleValue)
         layoutContent()
-    }
-
-    static func percent(_ value: Double) -> String {
-        guard value.isFinite else { return "0%" }
-        return "\(Int((min(1, max(0, value)) * 100).rounded()))%"
     }
 
     override func layout() {
@@ -184,7 +179,7 @@ final class BrightnessRowView: NSView {
     }
 
     @objc private func slide() {
-        percent.stringValue = Self.percent(slider.doubleValue)
+        percent.stringValue = MenuFormat.percent(slider.doubleValue)
         onChange?(slider.doubleValue)
     }
 }

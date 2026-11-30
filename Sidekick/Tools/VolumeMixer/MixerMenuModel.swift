@@ -40,14 +40,6 @@ enum MixerMenuModel {
     }
 }
 
-enum MixerFormat {
-    /// "70%". Clamped to 0–100%.
-    static func percent(_ value: Double) -> String {
-        guard value.isFinite else { return "0%" }
-        return "\(Int((min(1, max(0, value)) * 100).rounded()))%"
-    }
-}
-
 enum SpeakerGlyph {
     static func name(volume: Double?, muted: Bool) -> String {
         if muted { return "speaker.slash.fill" }

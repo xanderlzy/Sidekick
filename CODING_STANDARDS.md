@@ -20,7 +20,7 @@ Words are defined in `GLOSSARY.md`. The reasons behind decisions are in `docs/ad
 
 ## Look and motion
 - In Sidekick's own windows, colours come only from `Theme.fg(_:)` and `Theme.bg(_:)`. Animations use only `Motion.snappy`, `Motion.fluid` and `Motion.gentle`. No linear or ease curves, no materials or blur.
-- **Exception:** native menus (the main menu and the Volume Mixer menu) use system fonts, system colours and native controls, and never Theme colours (ADR 0009).
+- **Exception:** native menus (Sidekick's main menu and the status menus of Volume Mixer and Brightness) use system fonts, system colours and native controls, and never Theme colours (ADR 0009).
 - The settings window is 800×560 and can't be resized.
 - Windows that Window Manager moves jump instantly. Only the snap preview animates (ADR 0004).
 

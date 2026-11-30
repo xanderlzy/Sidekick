@@ -5,17 +5,17 @@ struct MixerMenuHelperTests {
     // MARK: Percent label
 
     @Test func percentRoundsToWholeNumbers() {
-        #expect(MixerFormat.percent(0.7) == "70%")
-        #expect(MixerFormat.percent(0.354) == "35%")
-        #expect(MixerFormat.percent(0.356) == "36%")
-        #expect(MixerFormat.percent(1) == "100%")
-        #expect(MixerFormat.percent(0) == "0%")
+        #expect(MenuFormat.percent(0.7) == "70%")
+        #expect(MenuFormat.percent(0.354) == "35%")
+        #expect(MenuFormat.percent(0.356) == "36%")
+        #expect(MenuFormat.percent(1) == "100%")
+        #expect(MenuFormat.percent(0) == "0%")
     }
 
     @Test func percentClampsOutOfRange() {
-        #expect(MixerFormat.percent(1.2) == "100%")
-        #expect(MixerFormat.percent(-0.1) == "0%")
-        #expect(MixerFormat.percent(.nan) == "0%")
+        #expect(MenuFormat.percent(1.2) == "100%")
+        #expect(MenuFormat.percent(-0.1) == "0%")
+        #expect(MenuFormat.percent(.nan) == "0%")
     }
 
     // MARK: Speaker glyph

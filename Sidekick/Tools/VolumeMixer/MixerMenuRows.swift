@@ -38,7 +38,7 @@ final class MixerSystemRowView: NSView {
         slider.isEnabled = volume != nil
         if !slider.isTracking { slider.doubleValue = volume ?? 0 }
         slider.alphaValue = muted ? 0.45 : 1
-        percent.stringValue = volume == nil ? "" : MixerFormat.percent(slider.doubleValue)
+        percent.stringValue = volume == nil ? "" : MenuFormat.percent(slider.doubleValue)
         percent.textColor = muted ? .tertiaryLabelColor : .secondaryLabelColor
         layoutContent()
     }
@@ -61,7 +61,7 @@ final class MixerSystemRowView: NSView {
     @objc private func toggleMute() { onToggleMute?() }
 
     @objc private func slide() {
-        percent.stringValue = MixerFormat.percent(slider.doubleValue)
+        percent.stringValue = MenuFormat.percent(slider.doubleValue)
         onChange?(slider.doubleValue)
     }
 }
@@ -123,7 +123,7 @@ final class MixerAppRowView: NSView {
         slider.setAccessibilityLabel("\(row.name) volume")
         if !slider.isTracking { slider.doubleValue = row.setting.volume }
         slider.alphaValue = muted ? 0.45 : 1
-        percent.stringValue = MixerFormat.percent(slider.doubleValue)
+        percent.stringValue = MenuFormat.percent(slider.doubleValue)
         percent.textColor = muted || row.playsElsewhere ? .tertiaryLabelColor : .secondaryLabelColor
         // Laid out here too: the name's width decides where the playing mark goes, and a view in an open
         // menu isn't guaranteed a layout pass before it draws.
@@ -162,7 +162,7 @@ final class MixerAppRowView: NSView {
     @objc private func toggleMute() { onToggleMute?() }
 
     @objc private func slide() {
-        percent.stringValue = MixerFormat.percent(slider.doubleValue)
+        percent.stringValue = MenuFormat.percent(slider.doubleValue)
         onChange?(slider.doubleValue)
     }
 }

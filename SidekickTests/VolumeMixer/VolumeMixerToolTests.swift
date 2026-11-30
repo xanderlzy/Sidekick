@@ -4,7 +4,7 @@ import Testing
 @testable import Sidekick
 
 @MainActor
-private final class FakeMenuBar: MixerMenuBar {
+private final class FakeMenuBar: StatusMenuBar {
     private(set) var installs = 0, removes = 0
     private(set) var isInstalled = false
     func install() { installs += 1; isInstalled = true }

@@ -1,5 +1,21 @@
 import AppKit
 
+/// A tool's own status item with a native menu. Installed only while the tool is on.
+@MainActor
+protocol StatusMenuBar: AnyObject {
+    func install()
+    func remove()
+    var isInstalled: Bool { get }
+}
+
+enum MenuFormat {
+    /// "70%". Clamped to 0–100%.
+    static func percent(_ value: Double) -> String {
+        guard value.isFinite else { return "0%" }
+        return "\(Int((min(1, max(0, value)) * 100).rounded()))%"
+    }
+}
+
 /// Metrics shared by Sidekick's native menus' custom rows (Volume Mixer, Brightness), so they line up with each other and with the
 /// menu's own text items. System fonts and colours only; the menu draws its own background.
 enum MenuMetrics {

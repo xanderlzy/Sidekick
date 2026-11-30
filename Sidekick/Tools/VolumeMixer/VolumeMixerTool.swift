@@ -24,13 +24,13 @@ final class VolumeMixerTool: Tool {
     let store: MixerSettingsStore
     let controller: TapController
     private let systemVolume: any SystemVolumeControl
-    private let menuBar: any MixerMenuBar
+    private let menuBar: any StatusMenuBar
 
     init(defaults: UserDefaults = .standard,
          system: (any AudioSystem)? = nil,
          permission: TapController.PermissionCheck? = nil,
          systemVolumeControl: (any SystemVolumeControl)? = nil,
-         menuBar: ((TapController, SystemVolume) -> any MixerMenuBar)? = nil) {
+         menuBar: ((TapController, SystemVolume) -> any StatusMenuBar)? = nil) {
         let store = MixerSettingsStore(defaults: defaults)
         let system = system ?? CoreAudioSystem()
         let controller = if let permission {

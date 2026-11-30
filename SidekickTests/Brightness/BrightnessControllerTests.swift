@@ -102,4 +102,40 @@ struct BrightnessControllerTests {
         rig.frames.run(seconds: 1)
         #expect(rig.system.levels[1] == 0.8)
     }
+
+    @Test func theRowShowsTheChosenLevelStraightAway() {
+        let rig = makeRig(level: 0.2)
+        rig.controller.start()
+        rig.controller.setLevel(0.8)
+        rig.frames.run(seconds: 0.02)
+        #expect(rig.controller.builtin?.level == 0.8)
+        #expect(rig.system.levels[1]! < 0.8)
+    }
+
+    @Test func aNewLevelMidGlideTurnsAroundWithoutOvershooting() throws {
+        let rig = makeRig(level: 0.2)
+        rig.controller.start()
+        rig.controller.setLevel(0.9)
+        rig.frames.run(seconds: 0.05)
+        let turn = try #require(rig.system.levels[1])
+        rig.controller.setLevel(0.4)
+        var seen: [Double] = []
+        for _ in 0..<60 {
+            rig.frames.run(seconds: 1.0 / 120)
+            seen.append(rig.system.levels[1]!)
+        }
+        #expect(seen.allSatisfy { $0 <= turn && $0 >= 0.4 })
+        rig.frames.run(seconds: 1)
+        #expect(rig.system.levels[1] == 0.4)
+    }
+
+    @Test func aBuiltInDisplayUnreadableAtStartIsPickedUpLater() {
+        let rig = makeRig(level: 0.6)
+        rig.system.levels = [:] // lid closed, or the read failed at login
+        rig.controller.start()
+        #expect(rig.controller.builtin == nil)
+        rig.system.levels[1] = 0.6
+        rig.controller.refresh()
+        #expect(rig.controller.builtin?.level == 0.6)
+    }
 }

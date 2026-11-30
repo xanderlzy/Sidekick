@@ -3,7 +3,7 @@ import Testing
 @testable import Sidekick
 
 @MainActor
-private final class FakeBrightnessMenuBar: BrightnessMenuBar {
+private final class FakeStatusMenuBar: StatusMenuBar {
     private(set) var installs = 0, removes = 0
     private(set) var isInstalled = false
     func install() { installs += 1; isInstalled = true }
@@ -18,13 +18,13 @@ struct BrightnessToolTests {
         let tool: BrightnessTool
         let system: FakeDisplaySystem
         let frames: FakeFrameDriver
-        let bar: FakeBrightnessMenuBar
+        let bar: FakeStatusMenuBar
     }
 
     private func makeRig() -> Rig {
         let system = FakeDisplaySystem()
         let frames = FakeFrameDriver()
-        let bar = FakeBrightnessMenuBar()
+        let bar = FakeStatusMenuBar()
         let tool = BrightnessTool(system: system, frames: frames, menuBar: { _ in bar })
         return Rig(tool: tool, system: system, frames: frames, bar: bar)
     }
@@ -76,9 +76,9 @@ struct BrightnessToolTests {
         #expect(rig.bar.removes == 0)
     }
 
-    @Test func offByDefault() {
-        let registry = ToolRegistry(tools: [makeRig().tool], defaults: defaults)
+    @Test func offByDefaultAlongsideDictation() {
+        let registry = ToolRegistry(tools: [FakeTool(id: "dictation"), makeRig().tool], defaults: defaults)
         #expect(!registry.isEnabled("brightness"))
-        #expect(registry.enabled.isEmpty)
+        #expect(registry.enabled.map(\.id) == ["dictation"])
     }
 }

@@ -1,14 +1,6 @@
 import AppKit
 import Observation
 
-/// The mixer's own menu bar presence. Installed only while the tool is on.
-@MainActor
-protocol MixerMenuBar: AnyObject {
-    func install()
-    func remove()
-    var isInstalled: Bool { get }
-}
-
 /// A `speaker.wave.2` status item with a native `NSMenu`: the same material, font, highlight, Esc and
 /// click-outside behaviour as Sidekick's own menu and Apple's Sound menu.
 ///
@@ -16,7 +8,7 @@ protocol MixerMenuBar: AnyObject {
 /// the open menu's items in place. Menus track in `.eventTracking` run loop mode, so each observation hop
 /// runs in `.common` modes. Closing stops the observation; `remove()` closes the menu and drops the item.
 @MainActor
-final class MixerStatusItem: NSObject, MixerMenuBar, NSMenuDelegate {
+final class MixerStatusItem: NSObject, StatusMenuBar, NSMenuDelegate {
     private let controller: TapController
     private let systemVolume: SystemVolume
     private let openSettings: @MainActor () -> Void
@@ -41,7 +33,7 @@ final class MixerStatusItem: NSObject, MixerMenuBar, NSMenuDelegate {
         self.openSettings = openSettings
     }
 
-    // MARK: MixerMenuBar
+    // MARK: StatusMenuBar
 
     func install() {
         guard item == nil else { return }

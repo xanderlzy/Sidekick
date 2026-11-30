@@ -1,13 +1,5 @@
 import SwiftUI
 
-/// The tool's own menu bar presence. Installed only while the tool is on.
-@MainActor
-protocol BrightnessMenuBar: AnyObject {
-    func install()
-    func remove()
-    var isInstalled: Bool { get }
-}
-
 /// Each display's brightness from the menu bar. Off means off: no status item, no timers.
 @MainActor
 final class BrightnessTool: Tool {
@@ -21,11 +13,11 @@ final class BrightnessTool: Tool {
 
     private(set) var isRunning = false
     let controller: BrightnessController
-    private let menuBar: any BrightnessMenuBar
+    private let menuBar: any StatusMenuBar
 
     init(system: (any DisplaySystem)? = nil,
          frames: (any FrameDriver)? = nil,
-         menuBar: ((BrightnessController) -> any BrightnessMenuBar)? = nil) {
+         menuBar: ((BrightnessController) -> any StatusMenuBar)? = nil) {
         let controller = BrightnessController(system: system ?? CoreDisplaySystem(), frames: frames ?? TimerFrameDriver())
         self.controller = controller
         self.menuBar = menuBar?(controller) ?? BrightnessStatusItem(
