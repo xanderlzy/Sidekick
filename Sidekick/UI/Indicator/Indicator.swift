@@ -44,7 +44,12 @@ struct IndicatorContent: Equatable {
 /// Shows the indicator. Mocked in tests.
 @MainActor
 protocol IndicatorShowing: AnyObject {
-    func show(_ content: IndicatorContent)
+    /// Shows `content` on `display`'s screen, or on the screen under the pointer when nil.
+    func show(_ content: IndicatorContent, on display: CGDirectDisplayID?)
+}
+
+extension IndicatorShowing {
+    func show(_ content: IndicatorContent) { show(content, on: nil) }
 }
 
 /// The on-screen level shown when Sidekick handles a brightness or volume key, in place of macOS's own
@@ -64,10 +69,11 @@ final class Indicator: IndicatorShowing {
     private var panel: NSPanel?
     private var hideTask: Task<Void, Never>?
 
-    func show(_ content: IndicatorContent) {
+    func show(_ content: IndicatorContent, on display: CGDirectDisplayID?) {
         let panel = panel ?? makePanel()
         let mouse = NSEvent.mouseLocation
-        if let screen = NSScreen.screens.first(where: { NSMouseInRect(mouse, $0.frame, false) }) ?? NSScreen.main {
+        let target = display.flatMap(NSScreen.screen(for:))
+        if let screen = target ?? NSScreen.screens.first(where: { NSMouseInRect(mouse, $0.frame, false) }) ?? NSScreen.main {
             let size = panel.frame.size
             panel.setFrameOrigin(NSPoint(x: screen.frame.maxX - size.width - 4,
                                          y: screen.visibleFrame.maxY - size.height + 8))

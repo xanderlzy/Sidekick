@@ -41,6 +41,8 @@ final class BrightnessController {
     /// One row per display, the built-in display first.
     private(set) var rows: [BrightnessRow] = []
 
+    func row(for display: CGDirectDisplayID) -> BrightnessRow? { rows.first { $0.id == display } }
+
     /// The built-in display, when Sidekick can set its brightness.
     var builtin: BrightnessRow? { rows.first { $0.isBuiltin && $0.control != nil } }
 

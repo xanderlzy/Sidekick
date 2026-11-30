@@ -84,6 +84,7 @@ struct BrightnessKeysTests {
         _ = rig.keys.handle(.brightnessDown, fine: false)
         #expect(rig.level(3) == 0.4375)
         #expect(rig.level(1) == 0.5)
+        #expect(rig.indicator.displays.last == 3) // shown on the screen that changed
         rig.frames.run(seconds: 1)
         #expect(rig.system.levels[3] == 0.4375)
         #expect(rig.system.levels[1] == 0.5)
@@ -108,6 +109,17 @@ struct BrightnessKeysTests {
         #expect(rig.indicator.shown.last == .cantChangeBrightness)
         #expect(!rig.frames.isRunning)
         #expect(rig.system.setCalls.isEmpty)
+    }
+
+    @Test func ifTheBuiltInScreenCantBeChangedMacOSKeepsItsKeys() {
+        let fresh = Rig(builtin: 0.5)
+        fresh.system.levels = [:] // DisplayServices broke after an update (ADR 0014)
+        let controller = BrightnessController(system: fresh.system, frames: fresh.frames, watcher: FakeFrameDriver(),
+                                              defaults: UserDefaults(suiteName: "BrightnessKeysTests-\(UUID())")!)
+        controller.start()
+        let keys = BrightnessKeys(controller: controller, indicator: fresh.indicator, target: { 1 })
+        #expect(!keys.handle(.brightnessUp, fine: false))
+        #expect(fresh.indicator.shown.isEmpty)
     }
 
     @Test func pressesInQuickSuccessionAddUpBeforeTheGlideFinishes() {

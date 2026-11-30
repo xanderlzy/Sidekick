@@ -1,3 +1,4 @@
+import CoreGraphics
 import Testing
 @testable import Sidekick
 
@@ -13,7 +14,12 @@ final class FakeOutput: VolumeKeyTarget {
 @MainActor
 final class FakeIndicator: IndicatorShowing {
     private(set) var shown: [IndicatorContent] = []
-    func show(_ content: IndicatorContent) { shown.append(content) }
+    /// The display each one was shown on; nil means the screen under the pointer.
+    private(set) var displays: [CGDirectDisplayID?] = []
+    func show(_ content: IndicatorContent, on display: CGDirectDisplayID?) {
+        shown.append(content)
+        displays.append(display)
+    }
 }
 
 @MainActor
