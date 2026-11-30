@@ -128,8 +128,12 @@ Brightness's takeover of F1/F2 (on by default, needs Accessibility). They step t
 The state of a display whose brightness Sidekick can't set, by either DisplayServices or DDC. The display still has a row in the menu, but it is greyed out.
 
 **Control**:
-How Sidekick sets one display's brightness, chosen once when the display connects: DisplayServices first, then DDC only if the monitor gives a valid reply, otherwise Can't change. External levels are read from the monitor and never saved.
+How Sidekick sets one display's brightness, chosen when the display connects: DisplayServices first, then DDC only if the monitor gives a valid reply, otherwise Can't change. The built-in screen never uses DDC; without DisplayServices it gets the Boost-only fallback. A display whose set starts failing moves down this list. External levels are read from the monitor and never saved.
 _Avoid_: backend, driver
+
+**Fallback**:
+What Brightness does when DisplayServices is missing or broken on the built-in screen (ADR 0014). macOS keeps 0–100% and F1/F2; on an XDR screen Sidekick's slider covers only the Boost, a multiplier on whatever brightness macOS is at. Settings shows "macOS changed; brightness below 100% is handled by macOS." A built-in screen that's only late at login leaves the fallback when DisplayServices answers.
+_Avoid_: degraded mode, safe mode
 
 **Off (built-in display)**:
 The built-in display while the lid is closed. Its row stays in the menu, greyed out, and says "Built-in display is off". Closing the lid removes the Boost.

@@ -304,6 +304,78 @@ struct BrightnessControllerTests {
         #expect(rig.controller.isFallback)
     }
 
+    @Test func ifSettingTheBuiltInScreenStartsFailingItFallsBack() {
+        let rig = makeRig(level: 0.5)
+        rig.controller.start()
+        rig.system.failingSets = [1] // DisplayServices broke mid-session
+        rig.controller.setLevel(0.8, of: 1)
+        rig.frames.run(seconds: 1)
+        #expect(rig.controller.builtin?.control == .boostOnly)
+        #expect(rig.controller.isFallback)
+    }
+
+    @Test func ifSettingAMonitorStartsFailingItFallsBackToDDCOrCantChange() {
+        let rig = makeRig()
+        let dell = DisplayInfo(id: 4, name: "DELL U2723QE", isBuiltin: false)
+        rig.system.displayList = [Self.laptop, Self.w270, dell]
+        rig.system.levels[3] = 0.5
+        rig.system.levels[4] = 0.5
+        rig.controller.start()
+        rig.system.failingSets = [3, 4]
+        rig.system.ddcLevels[4] = 0.5
+        rig.controller.setLevel(0.2, of: 3)
+        rig.controller.setLevel(0.2, of: 4)
+        rig.frames.run(seconds: 1)
+        #expect(rig.controller.rows.map(\.control) == [.displayServices, nil, .ddc])
+    }
+
+    @Test func aBuiltInScreenThatsLateAtLoginLeavesTheFallbackWithTheMenuClosed() {
+        let rig = makeRig()
+        rig.system.levels = [:]
+        rig.controller.start()
+        #expect(rig.monitor.isRunning)
+        rig.system.levels[1] = 0.6
+        rig.monitor.run(seconds: 1)
+        #expect(rig.controller.builtin?.control == .displayServices)
+        #expect(!rig.controller.isFallback)
+        #expect(!rig.monitor.isRunning)
+    }
+
+    @Test func aBrokenBuiltInScreenIsRetriedOnlyForAWhile() {
+        let rig = makeRig()
+        rig.system.levels = [:]
+        rig.controller.start()
+        rig.monitor.run(seconds: 31)
+        #expect(!rig.monitor.isRunning)
+        #expect(rig.controller.isFallback)
+    }
+
+    @Test func leavingTheFallbackWhileBoostedGlidesInsteadOfJumping() throws {
+        let rig = makeRig()
+        rig.system.levels = [:]
+        rig.controller.start()
+        rig.controller.setLevel(1.4, of: 1)
+        rig.frames.run(seconds: 1)
+        rig.system.levels[1] = 0.3 // macOS's own level under the Boost
+        rig.controller.refresh()
+        rig.frames.run(seconds: 1.0 / 120)
+        let first = try #require(rig.system.setCalls.first)
+        #expect(first.1 < 0.5)
+        rig.frames.run(seconds: 2)
+        #expect(rig.system.levels[1] == 1)
+        #expect(rig.controller.builtin?.level == 1.4)
+    }
+
+    @Test func theBoostSwitchStaysAvailableInTheFallback() {
+        let rig = makeRig()
+        rig.system.levels = [:]
+        rig.controller.start()
+        rig.controller.boostEnabled = false
+        #expect(rig.controller.canOfferBoost)
+        rig.controller.boostEnabled = true
+        #expect(rig.controller.builtin?.control == .boostOnly)
+    }
+
     @Test func withDisplayServicesThereIsNoFallback() {
         let rig = makeRig()
         rig.controller.start()

@@ -24,6 +24,8 @@ struct BrightnessRow: Equatable {
 
     var info: DisplayInfo { DisplayInfo(id: id, name: name, isBuiltin: isBuiltin) }
     var maxLevel: Double { canBoost ? BrightnessScale.top : BrightnessScale.full }
+    /// Sidekick doesn't set this display's 0–100%: Can't change, or the built-in screen's Boost-only fallback.
+    var isLeftToMacOS: Bool { !isOff && (control == nil || control == .boostOnly) }
     /// Below 100% belongs to macOS in the Boost-only fallback.
     var minLevel: Double { control == .boostOnly ? BrightnessScale.full : 0 }
     var isBoosted: Bool { level > BrightnessScale.full }
@@ -49,9 +51,10 @@ final class BrightnessController {
     func row(for display: CGDirectDisplayID) -> BrightnessRow? { rows.first { $0.id == display } }
 
     /// DisplayServices doesn't work on the built-in screen (ADR 0014): macOS keeps 0–100% there.
-    var isFallback: Bool {
-        rows.contains { $0.isBuiltin && !$0.isOff && ($0.control == nil || $0.control == .boostOnly) }
-    }
+    var isFallback: Bool { rows.contains { $0.isBuiltin && $0.isLeftToMacOS } }
+
+    /// The Boost switch makes sense: an XDR built-in screen is there, in the fallback or not.
+    var canOfferBoost: Bool { panelCanBoost && rows.contains { $0.isBuiltin && !$0.isOff } }
 
     /// The built-in display, when Sidekick can set its brightness.
     var builtin: BrightnessRow? { rows.first { $0.isBuiltin && $0.control != nil } }
@@ -116,6 +119,12 @@ final class BrightnessController {
     @ObservationIgnored private var restorePending = false
     /// The built-in display once seen, so a closed lid shows it as off instead of dropping its row.
     @ObservationIgnored private var lastBuiltin: DisplayInfo?
+    /// Seconds left to keep asking DisplayServices about a built-in screen that started in the fallback:
+    /// at login it can simply be late.
+    @ObservationIgnored private var lateRetryLeft = 0.0
+    static let lateRetry = 30.0
+    /// Displays whose last set failed this frame, handled once the frame is done.
+    @ObservationIgnored private var failedSets: Set<CGDirectDisplayID> = []
 
     init(system: any DisplaySystem, frames: any FrameDriver, watcher: any FrameDriver,
          monitor: any FrameDriver, power: any PowerState, defaults: UserDefaults = .standard) {
@@ -138,6 +147,10 @@ final class BrightnessController {
         reconcile()
         restorePending = true
         restoreBoost()
+        if isFallback {
+            lateRetryLeft = Self.lateRetry
+            startMonitor()
+        }
         system.startListening { [weak self] in self?.reconcile() }
     }
 
@@ -153,6 +166,7 @@ final class BrightnessController {
         lastBuiltin = nil
         safetyStop = nil
         restorePending = false
+        lateRetryLeft = 0
     }
 
     /// While on, follows brightness changes made elsewhere (F1/F2, Control Center) as they happen.
@@ -172,13 +186,8 @@ final class BrightnessController {
         for index in rows.indices {
             let row = rows[index]
             guard row.control != .ddc, !row.isOff, glides[row.id]?.isMoving != true else { continue }
-            guard row.control != nil, row.control != .boostOnly else {
-                // DisplayServices may answer later (at login); then the built-in screen leaves the fallback.
-                if row.isBuiltin, let level = system.brightness(of: row.id, via: .displayServices) {
-                    rows[index] = setUp(row.info, control: .displayServices, level: row.isBoosted ? row.level : level)
-                    if row.isBoosted { glide(row.id) }
-                    restoreBoost()
-                }
+            guard !row.isLeftToMacOS else {
+                if row.isBuiltin { _ = leaveFallback(at: index) }
                 continue
             }
             guard let level = system.brightness(of: row.id, via: .displayServices), level != row.level else { continue }
@@ -221,11 +230,46 @@ final class BrightnessController {
 
     private func forgetBoost() { defaults.removeObject(forKey: Self.boostLevelKey) }
 
-    /// The once-a-second check while boosted: too hot or a low battery brings the screen down to 100%
-    /// (and it stays there); a brightness change made elsewhere drops the Boost.
-    private func checkBoost() {
-        guard let index = rows.firstIndex(where: { $0.isBuiltin && $0.control != nil }), rows[index].isBoosted
-        else { return monitor.stop() }
+    /// DisplayServices answers for the built-in screen after all (it was late at login): it leaves the
+    /// fallback, gliding from macOS's level back up to any Boost it had.
+    private func leaveFallback(at index: Int) -> Bool {
+        let row = rows[index]
+        guard let level = system.brightness(of: row.id, via: .displayServices) else { return false }
+        rows[index] = setUp(row.info, control: .displayServices, level: level)
+        if row.isBoosted { setLevel(row.level, of: row.id) }
+        restoreBoost()
+        return true
+    }
+
+    /// Setting a display failed (DisplayServices broke mid-session): the built-in screen falls back, and a
+    /// monitor tries DDC, else it's Can't change.
+    private func setFailed(_ display: CGDirectDisplayID) {
+        guard let index = rows.firstIndex(where: { $0.id == display }) else { return }
+        let row = rows[index]
+        glides[display] = nil
+        if row.isBuiltin {
+            rows[index] = fallback(row.info)
+            if row.isBoosted, rows[index].control == .boostOnly { setLevel(row.level, of: display) }
+        } else if row.control == .displayServices, let level = system.brightness(of: display, via: .ddc) {
+            rows[index] = setUp(row.info, control: .ddc, level: level)
+        } else {
+            rows[index] = .unavailable(row.info)
+        }
+    }
+
+    private func startMonitor() {
+        if !monitor.isRunning { monitor.start { [weak self] dt in self?.check(dt) } }
+    }
+
+    /// The once-a-second check: retries a built-in screen that was late at login, and while boosted, too hot
+    /// or a low battery brings the screen down to 100% (and it stays there) and a brightness change made
+    /// elsewhere drops the Boost.
+    private func check(_ dt: Double) {
+        let retrying = retryLateBuiltin(dt)
+        guard let index = rows.firstIndex(where: { $0.isBuiltin && $0.control != nil }), rows[index].isBoosted else {
+            if !retrying { monitor.stop() }
+            return
+        }
         guard let reason = power.safetyStop() else { return refresh() }
         safetyStop = reason
         forgetBoost()
@@ -300,7 +344,7 @@ final class BrightnessController {
     private func boostSettingChanged() {
         guard let index = rows.firstIndex(where: { $0.isBuiltin && !$0.isOff }) else { return }
         let row = rows[index]
-        if row.control == nil || row.control == .boostOnly {
+        if row.isLeftToMacOS {
             // In the fallback the Boost is all Sidekick does, so the row comes and goes with it.
             if row.isBoosted { endBoost() }
             rows[index] = fallback(row.info)
@@ -314,6 +358,16 @@ final class BrightnessController {
             endBoost()
             if row.isBoosted { glide(row.id) }
         }
+    }
+
+    private func retryLateBuiltin(_ dt: Double) -> Bool {
+        guard lateRetryLeft > 0, let index = rows.firstIndex(where: { $0.isBuiltin && $0.isLeftToMacOS }) else {
+            lateRetryLeft = 0
+            return false
+        }
+        lateRetryLeft -= dt
+        if leaveFallback(at: index) { lateRetryLeft = 0 }
+        return lateRetryLeft > 0
     }
 
     /// Exponential easing: frame-rate independent, and a new target mid-glide turns smoothly.
@@ -332,6 +386,9 @@ final class BrightnessController {
             }
             glides[row.id] = glide
         }
+        let failed = failedSets
+        failedSets = []
+        failed.forEach(setFailed)
         if !glides.values.contains(where: \.isMoving) { frames.stop() }
     }
 
@@ -341,7 +398,11 @@ final class BrightnessController {
         let scale = scale(for: row)
         let brightness = scale.systemBrightness(at: glide.current)
         if control != .boostOnly, glide.lastSet != brightness {
-            system.setBrightness(brightness, of: row.id, via: control)
+            guard system.setBrightness(brightness, of: row.id, via: control) else {
+                failedSets.insert(row.id)
+                glide.isMoving = false
+                return false
+            }
             glide.lastSet = brightness
         }
         guard row.canBoost else { return false }
@@ -353,7 +414,7 @@ final class BrightnessController {
         let allowed = min(factor, max(1, system.headroom(of: row.id).current))
         system.applyBoost(allowed, on: row.id)
         boostShown = true
-        if !monitor.isRunning { monitor.start { [weak self] _ in self?.checkBoost() } }
+        startMonitor()
         return allowed < factor - 0.001
     }
 
@@ -364,7 +425,7 @@ final class BrightnessController {
     }
 
     private func dropBoost() {
-        monitor.stop()
+        if lateRetryLeft <= 0 { monitor.stop() }
         if boostShown { system.removeBoost() }
         boostShown = false
     }

@@ -37,13 +37,18 @@ final class FakeDisplaySystem: DisplaySystem {
         }
     }
 
-    func setBrightness(_ value: Double, of display: CGDirectDisplayID, via control: BrightnessControl) {
-        setCalls.append((display, value, control))
+    /// Displays whose brightness can no longer be set, as after a macOS update.
+    var failingSets: Set<CGDirectDisplayID> = []
+
+    func setBrightness(_ value: Double, of display: CGDirectDisplayID, via control: BrightnessControl) -> Bool {
+        guard !failingSets.contains(display) else { return false }
+        defer { setCalls.append((display, value, control)) }
         switch control {
         case .displayServices: levels[display] = value
         case .ddc: ddcLevels[display] = value
         case .boostOnly: break
         }
+        return true
     }
 
     func headroom(of display: CGDirectDisplayID) -> (potential: Double, current: Double) {

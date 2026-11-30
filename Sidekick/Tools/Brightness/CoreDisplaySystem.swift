@@ -12,9 +12,11 @@ struct DisplayServices: Sendable {
     private let setFn: SetFn
     private let canChangeFn: CanChangeFn
 
-    /// Launching with `SIDEKICK_NO_DISPLAYSERVICES=1` acts as if a macOS update broke it, to check the fallback.
+    /// In Debug builds, launching with `SIDEKICK_NO_DISPLAYSERVICES=1` acts as if a macOS update broke it, to check the fallback.
     static let shared: DisplayServices? = {
+        #if DEBUG
         guard ProcessInfo.processInfo.environment["SIDEKICK_NO_DISPLAYSERVICES"] != "1" else { return nil }
+        #endif
         guard let handle = dlopen("/System/Library/PrivateFrameworks/DisplayServices.framework/DisplayServices",
                                   RTLD_LAZY),
               let get = dlsym(handle, "DisplayServicesGetBrightness"),
@@ -32,8 +34,8 @@ struct DisplayServices: Sendable {
         return Double(value)
     }
 
-    func setBrightness(_ value: Double, of display: CGDirectDisplayID) {
-        _ = setFn(display, Float(min(max(value, 0), 1)))
+    func setBrightness(_ value: Double, of display: CGDirectDisplayID) -> Bool {
+        setFn(display, Float(min(max(value, 0), 1))) == 0
     }
 }
 
@@ -65,11 +67,14 @@ final class CoreDisplaySystem: DisplaySystem {
         }
     }
 
-    func setBrightness(_ value: Double, of display: CGDirectDisplayID, via control: BrightnessControl) {
+    func setBrightness(_ value: Double, of display: CGDirectDisplayID, via control: BrightnessControl) -> Bool {
         switch control {
-        case .displayServices: services?.setBrightness(value, of: display)
-        case .ddc: ddc[display]?.setBrightness(value)
-        case .boostOnly: break
+        case .displayServices: return services?.setBrightness(value, of: display) ?? false
+        case .ddc:
+            guard let link = ddc[display] else { return false }
+            link.setBrightness(value)
+            return true
+        case .boostOnly: return false
         }
     }
 

@@ -147,10 +147,10 @@ struct BrightnessSettingsView: View {
                         }
                     }
                 }
-                if controller.builtin != nil, controller.panelCanBoost {
+                if controller.canOfferBoost {
                     SettingsSection("Boost") {
                         SettingsRow(title: "Boost",
-                                    detail: "Lets the built-in XDR screen go past 100% from the slider and F2.") {
+                                    detail: "Lets the built-in XDR screen go past 100%.") {
                             Toggle("", isOn: $controller.boostEnabled).toggleStyle(MonoToggleStyle()).labelsHidden()
                                 .fixedSize()
                         }

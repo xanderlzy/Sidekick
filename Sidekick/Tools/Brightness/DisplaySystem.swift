@@ -27,7 +27,9 @@ protocol DisplaySystem: AnyObject {
     func isLidClosed() -> Bool
     /// 0…1, or nil when `control` can't read (and so can't set) the display's brightness.
     func brightness(of display: CGDirectDisplayID, via control: BrightnessControl) -> Double?
-    func setBrightness(_ value: Double, of display: CGDirectDisplayID, via control: BrightnessControl)
+    /// Returns false when the display refused, as when a macOS update broke DisplayServices.
+    @discardableResult
+    func setBrightness(_ value: Double, of display: CGDirectDisplayID, via control: BrightnessControl) -> Bool
     /// EDR headroom: the most the panel could ever show, and what macOS has granted so far (it ramps up
     /// after the Boost starts). 1 means none.
     func headroom(of display: CGDirectDisplayID) -> (potential: Double, current: Double)
