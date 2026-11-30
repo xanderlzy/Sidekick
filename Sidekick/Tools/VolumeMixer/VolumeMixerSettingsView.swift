@@ -23,8 +23,27 @@ enum RememberedVolume {
 }
 
 struct VolumeMixerSettingsView: View {
-    let store: MixerSettingsStore
-    let controller: TapController
+    let tool: VolumeMixerTool
+    private var store: MixerSettingsStore { tool.store }
+    private var controller: TapController { tool.controller }
+
+    @State private var volumeKeys: Bool
+    @State private var axGranted = Permissions.accessibility
+    private let permissionPoll = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
+
+    init(tool: VolumeMixerTool) {
+        self.tool = tool
+        _volumeKeys = State(initialValue: tool.volumeKeys)
+    }
+
+    /// Flipping the switch on is the one moment Sidekick asks for Accessibility.
+    private var volumeKeysBinding: Binding<Bool> {
+        Binding(get: { volumeKeys }, set: { on in
+            volumeKeys = on
+            tool.setVolumeKeys(on)
+            if on, !Permissions.accessibility { Permissions.promptAccessibility() }
+        })
+    }
 
     var body: some View {
         // `store` is observable, so the list follows Reset and the panel's sliders.
@@ -33,6 +52,21 @@ struct VolumeMixerSettingsView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: Theme.Space.section) {
                 PageHeader("Volume Mixer")
+
+                SettingsSection("Keys") {
+                    SettingsRow(title: "Volume keys",
+                                detail: "F10, F11 and F12 change the volume with Sidekick's indicator.") {
+                        Toggle("", isOn: volumeKeysBinding).toggleStyle(MonoToggleStyle()).labelsHidden().fixedSize()
+                    }
+                    if volumeKeys {
+                        SettingsRow(title: "Accessibility", detail: "To notice the volume keys.") {
+                            PermissionControl(granted: axGranted) {
+                                Permissions.promptAccessibility()
+                                Permissions.openSettings(.accessibility)
+                            }
+                        }
+                    }
+                }
 
                 SettingsSection("Remembered volumes") {
                     if remembered.isEmpty {
@@ -55,6 +89,11 @@ struct VolumeMixerSettingsView: View {
             .frame(maxWidth: 560, alignment: .leading)
         }
         .scrollIndicators(.never)
+        .onReceive(permissionPoll) { _ in
+            let granted = Permissions.accessibility
+            if granted, !axGranted { tool.accessibilityGranted() }
+            axGranted = granted
+        }
     }
 
     private func row(_ key: String, _ name: String, _ setting: AppVolume) -> some View {

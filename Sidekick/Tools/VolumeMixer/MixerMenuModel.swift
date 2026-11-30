@@ -40,27 +40,6 @@ enum MixerMenuModel {
     }
 }
 
-enum MixerFormat {
-    /// "70%". Clamped to 0–100%.
-    static func percent(_ value: Double) -> String {
-        guard value.isFinite else { return "0%" }
-        return "\(Int((min(1, max(0, value)) * 100).rounded()))%"
-    }
-}
-
-enum SpeakerGlyph {
-    static func name(volume: Double?, muted: Bool) -> String {
-        if muted { return "speaker.slash.fill" }
-        guard let volume else { return "speaker.wave.2.fill" }
-        switch volume {
-        case ..<0.005: return "speaker.fill"
-        case ..<0.34: return "speaker.wave.1.fill"
-        case ..<0.67: return "speaker.wave.2.fill"
-        default: return "speaker.wave.3.fill"
-        }
-    }
-}
-
 enum MixerDisplay {
     /// The controller's rows, plus the row being dragged if it dropped out mid-drag (a silent app
     /// dragged back to 100% stops being listed); it stays put until the finger lifts.

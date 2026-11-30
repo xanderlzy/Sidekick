@@ -1,0 +1,3 @@
+# Sidekick never creates a muting tap until it has confirmed audio capture permission
+
+When audio capture permission is denied, every Core Audio call still reports success, but the buffers are empty. A muting tap then silences the app instead of failing. So the permission can't be read from error codes. Sidekick checks it by tapping itself while playing a sine wave too quiet to hear, and only counts the permission as granted when real samples arrive. Muting taps wait up to 30 seconds for that check, and a watchdog notices if the permission is taken away later. This is more complicated than the obvious approach, but the obvious approach silently mutes the user's apps.

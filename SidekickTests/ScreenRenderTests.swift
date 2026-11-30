@@ -42,6 +42,12 @@ struct ScreenRenderTests {
             ("dictation-history", window(env, .page(tool: "dictation", page: "history"))),
             ("dictation-settings", window(env, .page(tool: "dictation", page: "settings"))),
             ("window-manager-settings", window(env, .page(tool: "windowManager", page: "settings"))),
+            ("indicator-volume", indicator(.volume(level: 0.5625, muted: false))),
+            ("indicator-muted", indicator(.volume(level: 0.5, muted: true))),
+            ("indicator-brightness-boost", indicator(.brightness(
+                BrightnessRow(id: 1, name: "Built-in", level: 1.5, canBoost: true, isBuiltin: true,
+                              control: .displayServices), scale: BrightnessScale(limit: 1.6)))),
+            ("indicator-brightness-cant-change", indicator(.cantChangeBrightness)),
             ("onboarding-choose", AnyView(OnboardingView(env: env, steps: [.chooseTools, .finish], done: {}))),
             ("onboarding-welcome", AnyView(OnboardingView(env: env, steps: [.welcome, .chooseTools, .finish], done: {}))),
         ]
@@ -50,6 +56,14 @@ struct ScreenRenderTests {
                 try await render(view, to: "\(name)-\(dark ? "dark" : "light").png", dark: dark)
             }
         }
+    }
+
+    private func indicator(_ content: IndicatorContent) -> AnyView {
+        let state = Indicator.State()
+        state.content = content
+        state.visible = true
+        return AnyView(IndicatorView(state: state).frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Theme.bg(1)))
     }
 
     private func window(_ env: AppEnvironment, _ route: Route) -> AnyView {
