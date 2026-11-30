@@ -16,7 +16,7 @@ Words are defined in `GLOSSARY.md`. The reasons behind decisions are in `docs/ad
 - Off means off: a tool that is off has no key handlers, no event monitors, no windows or panels, no taps, and asks for no permissions.
 - New tools are off by default. The registry's default stays `["dictation"]`.
 - A new tool must not change how the existing tools behave. In particular, a dictation must never wait on another tool (ADR 0011).
-- Public APIs only. No private frameworks or symbols (SkyLight/CGS, `_AXUIElementGetWindow`, SPI), nothing that needs SIP off, no driver installs or admin prompts (ADR 0003).
+- Public APIs only. No private frameworks or symbols (SkyLight/CGS, `_AXUIElementGetWindow`, SPI), nothing that needs SIP off, no driver installs or admin prompts (ADR 0003). The only exception is the Brightness tool, which may use DisplayServices and IOAVService (ADR 0014).
 
 ## Look and motion
 - In Sidekick's own windows, colours come only from `Theme.fg(_:)` and `Theme.bg(_:)`. Animations use only `Motion.snappy`, `Motion.fluid` and `Motion.gentle`. No linear or ease curves, no materials or blur.

@@ -19,7 +19,7 @@ final class AppEnvironment {
     func requestSetup(toolID: String) { setup.request(toolID: toolID) }
 
     private convenience init() {
-        self.init(tools: [DictationTool(importer: .live(), engines: .shared), WindowManagerTool(), VolumeMixerTool(),
+        self.init(tools: [DictationTool(importer: .live(), engines: .shared), WindowManagerTool(), VolumeMixerTool(), BrightnessTool(),
                                 TranscribeTool(engines: .shared)])
     }
 

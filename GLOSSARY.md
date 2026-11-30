@@ -102,6 +102,37 @@ The state of an app whose audio goes to an output device that isn't the default.
 **Audio capture permission**:
 The macOS privacy permission that taps require. If the permission is missing, a muting tap silences the app instead of failing, so Sidekick checks that the permission is really granted before it makes one.
 
+### Brightness
+
+**Brightness**:
+The tool that sets each display's brightness from a sun icon in the menu bar and with F1/F2. On a built-in XDR screen it can go past 100%. It is off by default.
+_Avoid_: ProDisplay, Brightness Boost, display manager
+
+**Boost**:
+Built-in XDR brightness above 100%, using the panel's HDR headroom. It is the top part of the built-in display's brightness scale, not a separate switch.
+_Avoid_: XDR mode, HDR mode, extended brightness
+
+**Boost limit**:
+The highest Boost level the user allows (120–200%, 160% by default). It is also never more than the panel can actually show.
+
+**Safety stop**:
+Dropping the Boost back to 100% because the Mac is too hot or its battery is low. The Boost stays down until the user raises it again.
+
+**Target display**:
+The display under the mouse pointer when F1/F2 is pressed. Brightness keys always act on it.
+
+**Can't change**:
+The state of a display whose brightness Sidekick can't set, by either DisplayServices or DDC. The display still has a row in the menu, but it is greyed out.
+
+### Shared
+
+**Indicator**:
+The small on-screen level display shown when Sidekick handles a brightness or volume key. It replaces macOS's own pop-up for those keys.
+_Avoid_: OSD, HUD, toast
+
+**Volume keys**:
+Volume Mixer's optional takeover of F10–F12 for the default output device's system volume, shown with the indicator.
+
 ### Transcribe
 
 **Transcribe**:
