@@ -91,6 +91,7 @@
 		6706163E24ED9F930AAD5BE8 /* DragClassifierTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 73CA2BC0E7450085AEBD8D70 /* DragClassifierTests.swift */; };
 		68B2965D8752E266EB00A0A4 /* BrightnessToolTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 79DCE77B31F83AD837B76409 /* BrightnessToolTests.swift */; };
 		6A12091D493AC7B7A0837A9F /* FileTranscriberTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F18CBD1F326B4241C7ED8AA /* FileTranscriberTests.swift */; };
+		6A3B481D29FEBF11BBD423E0 /* NSScreen+Display.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8F3446FF2D8380710B00FA3D /* NSScreen+Display.swift */; };
 		6A8F31704C026CB7CA9E20FF /* Permissions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 30DC85479ACE135EE641A878 /* Permissions.swift */; };
 		6B21CD6597AE7F27BEFA4F2A /* CoreDisplaySystem.swift in Sources */ = {isa = PBXBuildFile; fileRef = EBDC3606BD518E6CBCEDCA36 /* CoreDisplaySystem.swift */; };
 		6CABB72E502D1F749E04A3E7 /* SystemAudioStep.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB2CB33E33900CC32375D9AD /* SystemAudioStep.swift */; };
@@ -290,6 +291,7 @@
 		7F8A817918EB903A617AC778 /* CycleState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CycleState.swift; sourceTree = "<group>"; };
 		80CB2E73C5C7B2C3408437F4 /* Formatting.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Formatting.swift; sourceTree = "<group>"; };
 		8E670184CA6742723D1E7482 /* ToolRegistryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ToolRegistryTests.swift; sourceTree = "<group>"; };
+		8F3446FF2D8380710B00FA3D /* NSScreen+Display.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "NSScreen+Display.swift"; sourceTree = "<group>"; };
 		8FE76670C73DDF9C49A5B19D /* HistoryStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HistoryStore.swift; sourceTree = "<group>"; };
 		91753E719A672316264B157B /* WindowManagerSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindowManagerSettingsView.swift; sourceTree = "<group>"; };
 		928DB759F809924C76598F82 /* TranscriptStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TranscriptStoreTests.swift; sourceTree = "<group>"; };
@@ -799,6 +801,7 @@
 				EBDC3606BD518E6CBCEDCA36 /* CoreDisplaySystem.swift */,
 				B2DD2AEA168C9C5331A4C68B /* DisplaySystem.swift */,
 				C3D6E767371C745349DA65E0 /* FrameDriver.swift */,
+				8F3446FF2D8380710B00FA3D /* NSScreen+Display.swift */,
 				AA0EBEFDBFB747625A477023 /* XDRBoost.swift */,
 			);
 			path = Brightness;
@@ -1030,6 +1033,7 @@
 				BAEF74D727F917AE5A3CE16A /* MixerRules.swift in Sources */,
 				F90EC48170A1FBF7D7A08F57 /* MixerSettingsStore.swift in Sources */,
 				84A8FFCA805919CD741D4B4A /* MixerStatusItem.swift in Sources */,
+				6A3B481D29FEBF11BBD423E0 /* NSScreen+Display.swift in Sources */,
 				F425D796D2C5E522C5BB9911 /* OnboardingFlow.swift in Sources */,
 				B6F5EEA7D099BB9E29A83D0A /* OnboardingView.swift in Sources */,
 				315ED93BBF36F38C3177F373 /* ParrotImporter.swift in Sources */,

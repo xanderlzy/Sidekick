@@ -84,7 +84,7 @@ final class BrightnessStatusItem: NSObject, StatusMenuBar, NSMenuDelegate {
     /// `sun.max.fill` while the Boost is on. Follows the controller for as long as the item is installed.
     private func followIcon(_ generation: Int) {
         guard isInstalled, generation == iconGeneration else { return }
-        setIcon(boosted: (controller.builtin?.level ?? 0) > 1)
+        setIcon(boosted: controller.builtin?.isBoosted == true)
         withObservationTracking {
             _ = controller.builtin
         } onChange: { [weak self] in
@@ -170,7 +170,7 @@ final class BrightnessRowView: NSView {
         self.canBoost = canBoost
         super.init(frame: NSRect(x: 0, y: 0, width: MenuMetrics.width, height: canBoost ? 52 : 46))
         if canBoost {
-            slider.maxValue = 2
+            slider.maxValue = BrightnessScale.top
             // Ticks at 0, 100% and the limit; the middle one marks where the Boost starts.
             slider.numberOfTickMarks = 3
             slider.tickMarkPosition = .below

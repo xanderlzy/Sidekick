@@ -65,7 +65,7 @@ struct BrightnessSettingsView: View {
                                     .controlSize(.small)
                                     .tint(Theme.fg(1))
                                     .frame(width: 160)
-                                Text("\(Int((controller.boostLimit * 100).rounded()))%")
+                                Text(BrightnessScale.percent(controller.boostLimit))
                                     .font(Theme.Font.caption).monospacedDigit()
                                     .foregroundStyle(Theme.fg(0.6))
                                     .frame(width: 40, alignment: .trailing)

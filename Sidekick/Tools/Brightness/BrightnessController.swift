@@ -11,7 +11,8 @@ struct BrightnessRow: Equatable {
     /// The panel has XDR headroom, so the slider continues past 100%.
     let canBoost: Bool
 
-    var maxLevel: Double { canBoost ? 2 : 1 }
+    var maxLevel: Double { canBoost ? BrightnessScale.top : BrightnessScale.full }
+    var isBoosted: Bool { level > BrightnessScale.full }
 }
 
 /// Owns Brightness's rules. Talks to the displays only through `DisplaySystem`.
@@ -33,7 +34,7 @@ final class BrightnessController {
         set {
             storedBoostLimit = Self.clampLimit(newValue)
             defaults.set(storedBoostLimit, forKey: Self.boostLimitKey)
-            if let level = builtin?.level, level > 1 { glide() }
+            if builtin?.isBoosted == true { glide() }
         }
     }
     private var storedBoostLimit: Double
@@ -50,7 +51,7 @@ final class BrightnessController {
     @ObservationIgnored private var current: Double = 0
     @ObservationIgnored private var potentialHeadroom: Double = 1
     /// The macOS brightness last set, so a Boost-only change doesn't keep setting it again.
-    @ObservationIgnored private var lastSystem: Double?
+    @ObservationIgnored private var lastSystemBrightness: Double?
     @ObservationIgnored private var boostShown = false
     /// Seconds spent waiting for the headroom after the glide itself finished.
     @ObservationIgnored private var headroomWaited = 0.0
@@ -77,9 +78,8 @@ final class BrightnessController {
     func stop() {
         frames.stop()
         watcher.stop()
-        if boostShown { system.removeBoost() }
-        boostShown = false
-        lastSystem = nil
+        dropBoost()
+        lastSystemBrightness = nil
         builtin = nil
     }
 
@@ -99,14 +99,13 @@ final class BrightnessController {
         guard !frames.isRunning else { return }
         guard let row = builtin else { return resolveBuiltin() }
         guard let level = system.brightness(of: row.id), level != row.level else { return }
-        if row.level > 1 {
-            guard level < 0.999 else { return }
-            system.removeBoost()
-            boostShown = false
+        if row.isBoosted {
+            guard level < BrightnessScale.full - 0.001 else { return }
+            dropBoost()
         }
         builtin?.level = level
         current = level
-        lastSystem = level
+        lastSystemBrightness = level
     }
 
     /// Glides the built-in display to `level` (clamped to its range; above 1 is the Boost).
@@ -129,7 +128,7 @@ final class BrightnessController {
         potentialHeadroom = max(1, system.headroom(of: display.id).potential)
         builtin = BrightnessRow(id: display.id, name: display.name, level: level, canBoost: potentialHeadroom > 1.01)
         current = level
-        lastSystem = level
+        lastSystemBrightness = level
     }
 
     /// Exponential easing: frame-rate independent, and a new target mid-glide turns smoothly.
@@ -137,7 +136,7 @@ final class BrightnessController {
         guard let row = builtin else { return frames.stop() }
         current += (row.level - current) * (1 - exp(-dt / Self.timeConstant))
         if abs(row.level - current) < 0.0005 { current = row.level }
-        let waitingForHeadroom = show(current, on: row.id)
+        let waitingForHeadroom = apply(current, on: row.id)
         guard current == row.level else { return }
         if waitingForHeadroom, headroomWaited < Self.headroomWait {
             headroomWaited += dt
@@ -146,22 +145,26 @@ final class BrightnessController {
         }
     }
 
-    /// Puts `level` on screen. True while the Boost is held back by headroom macOS hasn't granted yet.
-    private func show(_ level: Double, on display: CGDirectDisplayID) -> Bool {
+    /// Puts `level` on screen. Returns whether the Boost is held back by headroom macOS hasn't granted yet.
+    private func apply(_ level: Double, on display: CGDirectDisplayID) -> Bool {
         let brightness = scale.systemBrightness(at: level)
-        if lastSystem != brightness {
+        if lastSystemBrightness != brightness {
             system.setBrightness(brightness, of: display)
-            lastSystem = brightness
+            lastSystemBrightness = brightness
         }
         let factor = scale.boostFactor(at: level)
         guard factor > 1.0005 else {
-            if boostShown { system.removeBoost() }
-            boostShown = false
+            dropBoost()
             return false
         }
         let allowed = min(factor, max(1, system.headroom(of: display).current))
         system.applyBoost(allowed, on: display)
         boostShown = true
         return allowed < factor - 0.001
+    }
+
+    private func dropBoost() {
+        if boostShown { system.removeBoost() }
+        boostShown = false
     }
 }

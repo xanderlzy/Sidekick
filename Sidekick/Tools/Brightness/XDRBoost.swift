@@ -11,7 +11,7 @@ import QuartzCore
 final class XDRBoost {
     private var display: CGDirectDisplayID = 0
     private var factor = 1.0
-    private var baseTable: (red: [CGGammaValue], green: [CGGammaValue], blue: [CGGammaValue])?
+    private var baseTable: GammaTable?
     private var window: NSWindow?
     private var layer: CAMetalLayer?
     private var queue: MTLCommandQueue?
@@ -75,7 +75,7 @@ final class XDRBoost {
         self.window = window
         self.layer = layer
         queue = device.makeCommandQueue()
-        baseTable = Self.readTable(display)
+        baseTable = GammaTable.read(display)
         drawPixel()
 
         let timer = Timer(timeInterval: 1, repeats: true) { [weak self] _ in
@@ -106,32 +106,40 @@ final class XDRBoost {
         buffer.commit()
     }
 
-    // `CGSetDisplayTransferByFormula` rejects values above 1 on macOS 26; the table accepts them.
+    /// Scales the saved table by the factor, never past the headroom macOS grants right now (it can drop).
+    /// `CGSetDisplayTransferByFormula` rejects values above 1 on macOS 26; the table accepts them.
     private func applyTable() {
         guard isActive, let base = baseTable else { return }
-        let f = CGGammaValue(factor)
-        var red = base.red.map { $0 * f }, green = base.green.map { $0 * f }, blue = base.blue.map { $0 * f }
+        let headroom = NSScreen.screen(for: display).map { Double($0.maximumExtendedDynamicRangeColorComponentValue) }
+        let scaled = base.scaled(by: min(factor, max(1, headroom ?? 1)))
+        var red = scaled.red, green = scaled.green, blue = scaled.blue
         _ = CGSetDisplayTransferByTable(display, UInt32(red.count), &red, &green, &blue)
     }
+}
 
-    private static func readTable(_ display: CGDirectDisplayID)
-        -> (red: [CGGammaValue], green: [CGGammaValue], blue: [CGGammaValue]) {
+/// A display's colour table, one curve per channel.
+struct GammaTable {
+    var red: [CGGammaValue]
+    var green: [CGGammaValue]
+    var blue: [CGGammaValue]
+
+    func scaled(by factor: Double) -> GammaTable {
+        let multiplier = CGGammaValue(factor)
+        return GammaTable(red: red.map { $0 * multiplier }, green: green.map { $0 * multiplier },
+                          blue: blue.map { $0 * multiplier })
+    }
+
+    /// The display's current table, or identity when it can't be read.
+    static func read(_ display: CGDirectDisplayID) -> GammaTable {
         let capacity = Int(CGDisplayGammaTableCapacity(display))
         var red = [CGGammaValue](repeating: 0, count: capacity), green = red, blue = red
         var count: UInt32 = 0
         if CGGetDisplayTransferByTable(display, UInt32(capacity), &red, &green, &blue, &count) == .success, count > 1 {
-            let n = Int(count)
-            return (Array(red.prefix(n)), Array(green.prefix(n)), Array(blue.prefix(n)))
+            let entries = Int(count)
+            return GammaTable(red: Array(red.prefix(entries)), green: Array(green.prefix(entries)),
+                              blue: Array(blue.prefix(entries)))
         }
         let identity = (0..<256).map { CGGammaValue($0) / 255 }
-        return (identity, identity, identity)
-    }
-}
-
-extension NSScreen {
-    /// The screen showing `display`, if it's on.
-    static func screen(for display: CGDirectDisplayID) -> NSScreen? {
-        let key = NSDeviceDescriptionKey("NSScreenNumber")
-        return screens.first { ($0.deviceDescription[key] as? NSNumber)?.uint32Value == display }
+        return GammaTable(red: identity, green: identity, blue: identity)
     }
 }
