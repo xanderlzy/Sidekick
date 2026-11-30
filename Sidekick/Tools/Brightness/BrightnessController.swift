@@ -16,6 +16,13 @@ struct BrightnessRow: Equatable {
     /// The built-in display with the lid closed: still listed, but nothing can be set.
     var isOff = false
 
+    /// A row with no slider: Can't change, or the built-in display while the lid is closed.
+    static func unavailable(_ info: DisplayInfo, isOff: Bool = false) -> BrightnessRow {
+        BrightnessRow(id: info.id, name: info.name, level: 0, canBoost: false, isBuiltin: info.isBuiltin,
+                      control: nil, isOff: isOff)
+    }
+
+    var info: DisplayInfo { DisplayInfo(id: id, name: name, isBuiltin: isBuiltin) }
     var maxLevel: Double { canBoost ? BrightnessScale.top : BrightnessScale.full }
     var isBoosted: Bool { level > BrightnessScale.full }
 }
@@ -115,16 +122,16 @@ final class BrightnessController {
     }
 
     /// Re-reads the brightness, which may have changed elsewhere (Control Center, auto-brightness), and
-    /// picks up a display DisplayServices couldn't read before. A display mid-glide is skipped: it's about to
-    /// be set anyway. While boosted, macOS reports 100%, so only a lower reading is a real change.
+    /// picks up a built-in display that couldn't be read at start (externals are set up once, on connect).
+    /// A display mid-glide is skipped: it's about to be set anyway. While boosted, macOS reports 100%, so
+    /// only a lower reading is a real change.
     func refresh() {
         for index in rows.indices {
             let row = rows[index]
             guard row.control != .ddc, !row.isOff, glides[row.id]?.isMoving != true else { continue }
             guard row.control != nil else {
-                if let level = system.brightness(of: row.id, via: .displayServices) {
-                    rows[index] = makeRow(DisplayInfo(id: row.id, name: row.name, isBuiltin: row.isBuiltin),
-                                          control: .displayServices, level: level)
+                if row.isBuiltin, let level = system.brightness(of: row.id, via: .displayServices) {
+                    rows[index] = setUp(row.info, control: .displayServices, level: level)
                 }
                 continue
             }
@@ -164,9 +171,9 @@ final class BrightnessController {
         }
         if let builtin = displays.first(where: \.isBuiltin) {
             lastBuiltin = builtin
-        } else if let lastBuiltin {
-            next.insert(BrightnessRow(id: lastBuiltin.id, name: lastBuiltin.name, level: 0, canBoost: false,
-                                      isBuiltin: true, control: nil, isOff: true), at: 0)
+        } else if lastBuiltin != nil || system.isLidClosed() {
+            let builtin = lastBuiltin ?? DisplayInfo(id: 0, name: "Built-in Display", isBuiltin: true)
+            next.insert(.unavailable(builtin, isOff: true), at: 0)
         }
         if next.first(where: \.isBuiltin)?.control == nil { dropBoost() }
         let live = Set(next.filter { $0.control != nil && !$0.isOff }.map(\.id))
@@ -177,16 +184,16 @@ final class BrightnessController {
     /// Chooses how to control a newly connected display: DisplayServices, else DDC, else Can't change.
     private func resolve(_ info: DisplayInfo) -> BrightnessRow {
         if let level = system.brightness(of: info.id, via: .displayServices) {
-            return makeRow(info, control: .displayServices, level: level)
+            return setUp(info, control: .displayServices, level: level)
         }
         if !info.isBuiltin, let level = system.brightness(of: info.id, via: .ddc) {
-            return makeRow(info, control: .ddc, level: level)
+            return setUp(info, control: .ddc, level: level)
         }
-        return BrightnessRow(id: info.id, name: info.name, level: 0, canBoost: false, isBuiltin: info.isBuiltin,
-                             control: nil)
+        return .unavailable(info)
     }
 
-    private func makeRow(_ info: DisplayInfo, control: BrightnessControl, level: Double) -> BrightnessRow {
+    /// Starts tracking a display Sidekick can set (its glide, and the panel's headroom) and returns its row.
+    private func setUp(_ info: DisplayInfo, control: BrightnessControl, level: Double) -> BrightnessRow {
         var canBoost = false
         if info.isBuiltin {
             potentialHeadroom = max(1, system.headroom(of: info.id).potential)

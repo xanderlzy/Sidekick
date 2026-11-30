@@ -28,6 +28,15 @@ struct BrightnessMenuModelTests {
         ])
     }
 
+    @Test func aGreyedRowWhoseReasonChangesNeedsANewView() {
+        let off = BrightnessMenuEntry.unavailable(id: 1, name: "Built-in Display", message: BrightnessMenuModel.builtinOff)
+        let cant = BrightnessMenuEntry.unavailable(id: 1, name: "Built-in Display", message: BrightnessMenuModel.cantChange)
+        #expect(!off.sameShape(as: cant))
+        #expect(off.sameShape(as: off))
+        var dimmer = builtin; dimmer.level = 0.2
+        #expect(BrightnessMenuEntry.slider(builtin).sameShape(as: .slider(dimmer)))
+    }
+
     @Test func noDisplaysMeansNoEntries() {
         #expect(BrightnessMenuModel.entries(for: []).isEmpty)
     }

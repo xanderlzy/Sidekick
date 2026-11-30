@@ -11,7 +11,7 @@ enum BrightnessMenuEntry: Equatable {
     func sameShape(as other: BrightnessMenuEntry) -> Bool {
         switch (self, other) {
         case let (.slider(a), .slider(b)): a.id == b.id && a.canBoost == b.canBoost
-        case let (.unavailable(a, _, _), .unavailable(b, _, _)): a == b
+        case (.unavailable, .unavailable): self == other
         default: false
         }
     }

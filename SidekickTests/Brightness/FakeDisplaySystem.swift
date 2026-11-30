@@ -22,7 +22,10 @@ final class FakeDisplaySystem: DisplaySystem {
     private var onChange: (@MainActor () -> Void)?
     var isListening: Bool { onChange != nil }
 
+    var lidClosed = false
+
     func displays() -> [DisplayInfo] { displayList }
+    func isLidClosed() -> Bool { lidClosed }
 
     func brightness(of display: CGDirectDisplayID, via control: BrightnessControl) -> Double? {
         switch control {

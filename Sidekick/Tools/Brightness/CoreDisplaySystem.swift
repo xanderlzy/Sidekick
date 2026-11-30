@@ -1,5 +1,6 @@
 import AppKit
 import CoreGraphics
+import IOKit
 
 /// Brightness through the private DisplayServices framework (ADR 0014). Nil when it can't be loaded.
 struct DisplayServices: Sendable {
@@ -96,11 +97,21 @@ final class CoreDisplaySystem: DisplaySystem {
         settle?.invalidate()
         settle = nil
         onChange = nil
+        ddc = [:]
+    }
+
+    func isLidClosed() -> Bool {
+        let root = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("IOPMrootDomain"))
+        guard root != 0 else { return false }
+        defer { IOObjectRelease(root) }
+        return IORegistryEntryCreateCFProperty(root, "AppleClamshellState" as CFString, kCFAllocatorDefault, 0)?
+            .takeRetainedValue() as? Bool ?? false
     }
 
     private func screensChanged() {
         settle?.invalidate()
-        settle = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: false) { [weak self] _ in
+        // In `.common` modes, so it also fires while the Brightness menu is open (event tracking).
+        let timer = Timer(timeInterval: 0.5, repeats: false) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self else { return }
                 let connected = Set(self.displays().map(\.id))
@@ -108,6 +119,8 @@ final class CoreDisplaySystem: DisplaySystem {
                 self.onChange?()
             }
         }
+        RunLoop.main.add(timer, forMode: .common)
+        settle = timer
     }
 
     /// DDC only when `display` is the one external display, so the one external DDC service must be it.

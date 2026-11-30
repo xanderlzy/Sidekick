@@ -334,6 +334,26 @@ struct BrightnessControllerTests {
         #expect(rig.controller.builtin?.level == 0.9)
     }
 
+    @Test func startingWithTheLidAlreadyClosedShowsTheBuiltInDisplayAsOff() {
+        let rig = makeRig()
+        rig.system.displayList = [Self.w270]
+        rig.system.lidClosed = true
+        rig.system.levels = [3: 0.5]
+        rig.controller.start()
+        #expect(rig.controller.rows.map(\.name) == ["Built-in Display", "W270 ULTRA"])
+        #expect(rig.controller.rows[0].isOff)
+    }
+
+    @Test func aMonitorThatCantBeChangedIsntAskedAgainUntilItReconnects() {
+        let rig = makeRig()
+        rig.system.displayList = [Self.laptop, Self.w270]
+        rig.controller.start()
+        rig.controller.watch(true)
+        rig.system.levels[3] = 0.4 // DisplayServices would answer now, but the display was set up once
+        rig.watcher.run(seconds: 0.5)
+        #expect(rig.controller.rows[1].control == nil)
+    }
+
     @Test func aMacWithoutABuiltInDisplayHasNoOffRow() {
         let rig = makeRig()
         rig.system.displayList = [Self.w270]

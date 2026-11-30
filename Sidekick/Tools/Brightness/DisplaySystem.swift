@@ -20,6 +20,8 @@ enum BrightnessControl: Equatable, Sendable {
 @MainActor
 protocol DisplaySystem: AnyObject {
     func displays() -> [DisplayInfo]
+    /// A laptop's lid is closed. The built-in display then isn't among `displays()`.
+    func isLidClosed() -> Bool
     /// 0…1, or nil when `control` can't read (and so can't set) the display's brightness.
     func brightness(of display: CGDirectDisplayID, via control: BrightnessControl) -> Double?
     func setBrightness(_ value: Double, of display: CGDirectDisplayID, via control: BrightnessControl)
