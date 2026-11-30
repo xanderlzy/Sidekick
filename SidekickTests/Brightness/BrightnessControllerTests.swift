@@ -9,13 +9,16 @@ struct BrightnessControllerTests {
         let controller: BrightnessController
         let system: FakeDisplaySystem
         let frames: FakeFrameDriver
+        let watcher: FakeFrameDriver
     }
 
     private func makeRig(level: Double = 0.5) -> Rig {
         let system = FakeDisplaySystem()
         system.levels = [1: level]
         let frames = FakeFrameDriver()
-        return Rig(controller: BrightnessController(system: system, frames: frames), system: system, frames: frames)
+        let watcher = FakeFrameDriver()
+        return Rig(controller: BrightnessController(system: system, frames: frames, watcher: watcher),
+                   system: system, frames: frames, watcher: watcher)
     }
 
     @Test func startShowsTheBuiltInDisplayAtItsCurrentBrightness() {
@@ -137,5 +140,41 @@ struct BrightnessControllerTests {
         rig.system.levels[1] = 0.6
         rig.controller.refresh()
         #expect(rig.controller.builtin?.level == 0.6)
+    }
+
+    @Test func whileWatchedAChangeMadeElsewhereShowsUpAtOnce() {
+        let rig = makeRig(level: 0.5)
+        rig.controller.start()
+        rig.controller.watch(true) // the menu is open
+        rig.system.levels[1] = 0.56 // F1/F2 or Control Center
+        rig.watcher.run(seconds: 1.0 / 30)
+        #expect(rig.controller.builtin?.level == 0.56)
+        rig.system.levels[1] = 0.62
+        rig.watcher.run(seconds: 1.0 / 30)
+        #expect(rig.controller.builtin?.level == 0.62)
+    }
+
+    @Test func watchingStopsWhenTheMenuClosesOrTheToolStops() {
+        let rig = makeRig()
+        rig.controller.start()
+        rig.controller.watch(true)
+        #expect(rig.watcher.isRunning)
+        rig.controller.watch(false)
+        #expect(!rig.watcher.isRunning)
+        rig.controller.watch(true)
+        rig.controller.stop()
+        #expect(!rig.watcher.isRunning)
+    }
+
+    @Test func watchingDoesntFightTheUsersOwnGlide() {
+        let rig = makeRig(level: 0.2)
+        rig.controller.start()
+        rig.controller.watch(true)
+        rig.controller.setLevel(0.8)
+        rig.frames.run(seconds: 0.02)
+        rig.watcher.run(seconds: 1.0 / 30)
+        #expect(rig.controller.builtin?.level == 0.8)
+        rig.frames.run(seconds: 1)
+        #expect(rig.system.levels[1] == 0.8)
     }
 }

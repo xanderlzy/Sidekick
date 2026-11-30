@@ -17,8 +17,10 @@ final class BrightnessTool: Tool {
 
     init(system: (any DisplaySystem)? = nil,
          frames: (any FrameDriver)? = nil,
+         watcher: (any FrameDriver)? = nil,
          menuBar: ((BrightnessController) -> any StatusMenuBar)? = nil) {
-        let controller = BrightnessController(system: system ?? CoreDisplaySystem(), frames: frames ?? TimerFrameDriver())
+        let controller = BrightnessController(system: system ?? CoreDisplaySystem(), frames: frames ?? TimerFrameDriver(),
+                                              watcher: watcher ?? TimerFrameDriver(interval: 1.0 / 30))
         self.controller = controller
         self.menuBar = menuBar?(controller) ?? BrightnessStatusItem(
             controller: controller,

@@ -30,7 +30,7 @@ final class FakeFrameDriver: FrameDriver {
     /// Runs `seconds` worth of 120 Hz frames, or fewer if the driver stops.
     func run(seconds: Double) {
         var left = seconds
-        while left > 0, let tick {
+        while left > 1e-9, let tick {
             tick(1.0 / 120)
             left -= 1.0 / 120
         }

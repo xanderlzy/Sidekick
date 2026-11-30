@@ -17,15 +17,18 @@ final class BrightnessController {
 
     @ObservationIgnored private let system: any DisplaySystem
     @ObservationIgnored private let frames: any FrameDriver
+    /// Re-reads the brightness while someone is looking (the menu is open), so changes made elsewhere show up.
+    @ObservationIgnored private let watcher: any FrameDriver
     /// Where the built-in display actually is mid-glide; `builtin.level` is where it's going.
     @ObservationIgnored private var current: Double = 0
 
     /// Easing time constant: a change is about 95% done after three of these.
     static let timeConstant = 0.08
 
-    init(system: any DisplaySystem, frames: any FrameDriver) {
+    init(system: any DisplaySystem, frames: any FrameDriver, watcher: any FrameDriver) {
         self.system = system
         self.frames = frames
+        self.watcher = watcher
     }
 
     func start() {
@@ -35,7 +38,17 @@ final class BrightnessController {
     /// Stops any glide and forgets the displays. Nothing runs after this.
     func stop() {
         frames.stop()
+        watcher.stop()
         builtin = nil
+    }
+
+    /// While on, follows brightness changes made elsewhere (F1/F2, Control Center) as they happen.
+    func watch(_ on: Bool) {
+        if on, !watcher.isRunning {
+            watcher.start { [weak self] _ in self?.refresh() }
+        } else if !on {
+            watcher.stop()
+        }
     }
 
     /// Re-reads the brightness, which may have changed elsewhere (Control Center, auto-brightness), and
@@ -44,7 +57,7 @@ final class BrightnessController {
     func refresh() {
         guard !frames.isRunning else { return }
         guard let row = builtin else { return resolveBuiltin() }
-        guard let level = system.brightness(of: row.id) else { return }
+        guard let level = system.brightness(of: row.id), level != row.level else { return }
         builtin?.level = level
         current = level
     }

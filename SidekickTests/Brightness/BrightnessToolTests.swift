@@ -25,7 +25,7 @@ struct BrightnessToolTests {
         let system = FakeDisplaySystem()
         let frames = FakeFrameDriver()
         let bar = FakeStatusMenuBar()
-        let tool = BrightnessTool(system: system, frames: frames, menuBar: { _ in bar })
+        let tool = BrightnessTool(system: system, frames: frames, watcher: FakeFrameDriver(), menuBar: { _ in bar })
         return Rig(tool: tool, system: system, frames: frames, bar: bar)
     }
 

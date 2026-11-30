@@ -9,18 +9,23 @@ protocol FrameDriver: AnyObject {
     func stop()
 }
 
-/// A 120 Hz timer in `.common` modes, so frames keep coming while a menu or slider tracks the mouse.
+/// A repeating timer (120 Hz by default) in `.common` modes, so frames keep coming while a menu or slider tracks the mouse.
 @MainActor
 final class TimerFrameDriver: FrameDriver {
     private var timer: Timer?
     private var last: CFTimeInterval = 0
+    private let interval: TimeInterval
+
+    init(interval: TimeInterval = 1.0 / 120) {
+        self.interval = interval
+    }
 
     var isRunning: Bool { timer != nil }
 
     func start(_ tick: @escaping @MainActor (Double) -> Void) {
         stop()
         last = CACurrentMediaTime()
-        let timer = Timer(timeInterval: 1.0 / 120, repeats: true) { [weak self] _ in
+        let timer = Timer(timeInterval: interval, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self else { return }
                 let now = CACurrentMediaTime()

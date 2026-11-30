@@ -47,6 +47,7 @@ final class BrightnessStatusItem: NSObject, StatusMenuBar, NSMenuDelegate {
         generation += 1
         if isOpen { menu?.cancelTrackingWithoutAnimation() }
         isOpen = false
+        controller.watch(false)
         menu?.delegate = nil
         menu?.removeAllItems()
         row = nil
@@ -65,6 +66,7 @@ final class BrightnessStatusItem: NSObject, StatusMenuBar, NSMenuDelegate {
         isOpen = true
         generation += 1
         controller.refresh()
+        controller.watch(true)
         rebuild()
         observe(generation)
     }
@@ -73,6 +75,7 @@ final class BrightnessStatusItem: NSObject, StatusMenuBar, NSMenuDelegate {
         guard menu === self.menu, isOpen else { return }
         isOpen = false
         generation += 1
+        controller.watch(false)
     }
 
     // MARK: Updates
