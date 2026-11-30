@@ -10,6 +10,11 @@ struct BrightnessRow: Equatable {
     var level: Double
     /// The panel has XDR headroom, so the slider continues past 100%.
     let canBoost: Bool
+    let isBuiltin: Bool
+    /// How the brightness is set, or nil when Sidekick can't change it.
+    let control: BrightnessControl?
+    /// The built-in display with the lid closed: still listed, but nothing can be set.
+    var isOff = false
 
     var maxLevel: Double { canBoost ? BrightnessScale.top : BrightnessScale.full }
     var isBoosted: Bool { level > BrightnessScale.full }
@@ -26,7 +31,11 @@ final class BrightnessController {
     /// How long the frames keep running for the headroom to catch up with the Boost (it takes about 1.5 s).
     static let headroomWait = 3.0
 
-    private(set) var builtin: BrightnessRow?
+    /// One row per display, the built-in display first.
+    private(set) var rows: [BrightnessRow] = []
+
+    /// The built-in display, when Sidekick can set its brightness.
+    var builtin: BrightnessRow? { rows.first { $0.isBuiltin && $0.control != nil } }
 
     /// The highest Boost the user allows (1.2…2.0), saved between launches.
     var boostLimit: Double {
@@ -34,7 +43,7 @@ final class BrightnessController {
         set {
             storedBoostLimit = Self.clampLimit(newValue)
             defaults.set(storedBoostLimit, forKey: Self.boostLimitKey)
-            if builtin?.isBoosted == true { glide() }
+            if let builtin, builtin.isBoosted { glide(builtin.id) }
         }
     }
     private var storedBoostLimit: Double
@@ -42,19 +51,29 @@ final class BrightnessController {
     /// The scale for the built-in display: the user's limit, capped by what the panel can show.
     var scale: BrightnessScale { BrightnessScale(limit: min(boostLimit, potentialHeadroom)) }
 
+    /// The scale for `row`: the built-in one with the Boost, or plain 0…100%.
+    func scale(for row: BrightnessRow) -> BrightnessScale { row.canBoost ? scale : BrightnessScale(limit: 1) }
+
+    /// Where one display actually is mid-glide; its row's `level` is where it's going.
+    private struct Glide {
+        var current: Double
+        /// The brightness last set, so a Boost-only change doesn't keep setting it again.
+        var lastSet: Double?
+        var isMoving = false
+        /// Seconds spent waiting for the headroom after the glide itself finished.
+        var headroomWaited = 0.0
+    }
+
     @ObservationIgnored private let system: any DisplaySystem
     @ObservationIgnored private let frames: any FrameDriver
     /// Re-reads the brightness while someone is looking (the menu is open), so changes made elsewhere show up.
     @ObservationIgnored private let watcher: any FrameDriver
     @ObservationIgnored private let defaults: UserDefaults
-    /// Where the built-in display actually is mid-glide; `builtin.level` is where it's going.
-    @ObservationIgnored private var current: Double = 0
+    @ObservationIgnored private var glides: [CGDirectDisplayID: Glide] = [:]
     @ObservationIgnored private var potentialHeadroom: Double = 1
-    /// The macOS brightness last set, so a Boost-only change doesn't keep setting it again.
-    @ObservationIgnored private var lastSystemBrightness: Double?
     @ObservationIgnored private var boostShown = false
-    /// Seconds spent waiting for the headroom after the glide itself finished.
-    @ObservationIgnored private var headroomWaited = 0.0
+    /// The built-in display once seen, so a closed lid shows it as off instead of dropping its row.
+    @ObservationIgnored private var lastBuiltin: DisplayInfo?
 
     init(system: any DisplaySystem, frames: any FrameDriver, watcher: any FrameDriver,
          defaults: UserDefaults = .standard) {
@@ -71,16 +90,19 @@ final class BrightnessController {
     }
 
     func start() {
-        resolveBuiltin()
+        reconcile()
+        system.startListening { [weak self] in self?.reconcile() }
     }
 
     /// Stops any glide, removes the Boost and forgets the displays. Nothing runs after this.
     func stop() {
+        system.stopListening()
         frames.stop()
         watcher.stop()
         dropBoost()
-        lastSystemBrightness = nil
-        builtin = nil
+        glides = [:]
+        rows = []
+        lastBuiltin = nil
     }
 
     /// While on, follows brightness changes made elsewhere (F1/F2, Control Center) as they happen.
@@ -93,72 +115,124 @@ final class BrightnessController {
     }
 
     /// Re-reads the brightness, which may have changed elsewhere (Control Center, auto-brightness), and
-    /// picks up a built-in display that couldn't be read before. A glide in progress wins: it's about to set
-    /// the display anyway. While boosted, macOS reports 100%, so only a lower reading is a real change.
+    /// picks up a display DisplayServices couldn't read before. A display mid-glide is skipped: it's about to
+    /// be set anyway. While boosted, macOS reports 100%, so only a lower reading is a real change.
     func refresh() {
-        guard !frames.isRunning else { return }
-        guard let row = builtin else { return resolveBuiltin() }
-        guard let level = system.brightness(of: row.id), level != row.level else { return }
-        if row.isBoosted {
-            guard level < BrightnessScale.full - 0.001 else { return }
-            dropBoost()
+        for index in rows.indices {
+            let row = rows[index]
+            guard row.control != .ddc, !row.isOff, glides[row.id]?.isMoving != true else { continue }
+            guard row.control != nil else {
+                if let level = system.brightness(of: row.id, via: .displayServices) {
+                    rows[index] = makeRow(DisplayInfo(id: row.id, name: row.name, isBuiltin: row.isBuiltin),
+                                          control: .displayServices, level: level)
+                }
+                continue
+            }
+            guard let level = system.brightness(of: row.id, via: .displayServices), level != row.level else { continue }
+            if row.isBoosted {
+                guard level < BrightnessScale.full - 0.001 else { continue }
+                dropBoost()
+            }
+            rows[index].level = level
+            glides[row.id] = Glide(current: level, lastSet: level)
         }
-        builtin?.level = level
-        current = level
-        lastSystemBrightness = level
     }
 
-    /// Glides the built-in display to `level` (clamped to its range; above 1 is the Boost).
-    func setLevel(_ level: Double) {
-        guard let row = builtin else { return }
-        builtin?.level = min(max(level, 0), row.maxLevel)
-        glide()
+    /// Glides `display` to `level` (clamped to its range; above 1 is the Boost).
+    func setLevel(_ level: Double, of display: CGDirectDisplayID) {
+        guard let index = rows.firstIndex(where: { $0.id == display }), rows[index].control != nil,
+              !rows[index].isOff else { return }
+        rows[index].level = min(max(level, 0), rows[index].maxLevel)
+        glide(display)
     }
 
-    private func glide() {
-        headroomWaited = 0
+    private func glide(_ display: CGDirectDisplayID) {
+        glides[display]?.isMoving = true
+        glides[display]?.headroomWaited = 0
         if !frames.isRunning {
             frames.start { [weak self] dt in self?.tick(dt) }
         }
     }
 
-    private func resolveBuiltin() {
-        guard let display = system.displays().first(where: \.isBuiltin),
-              let level = system.brightness(of: display.id) else { return }
-        potentialHeadroom = max(1, system.headroom(of: display.id).potential)
-        builtin = BrightnessRow(id: display.id, name: display.name, level: level, canBoost: potentialHeadroom > 1.01)
-        current = level
-        lastSystemBrightness = level
+    /// Matches the rows to the connected displays after one connects or disconnects: keeps the rows it
+    /// already has, sets up new ones once, and shows the built-in display as off while the lid is closed.
+    private func reconcile() {
+        let displays = system.displays().sorted { $0.isBuiltin && !$1.isBuiltin }
+        var next = displays.map { info in
+            if let old = rows.first(where: { $0.id == info.id }), !old.isOff { return old }
+            return resolve(info)
+        }
+        if let builtin = displays.first(where: \.isBuiltin) {
+            lastBuiltin = builtin
+        } else if let lastBuiltin {
+            next.insert(BrightnessRow(id: lastBuiltin.id, name: lastBuiltin.name, level: 0, canBoost: false,
+                                      isBuiltin: true, control: nil, isOff: true), at: 0)
+        }
+        if next.first(where: \.isBuiltin)?.control == nil { dropBoost() }
+        let live = Set(next.filter { $0.control != nil && !$0.isOff }.map(\.id))
+        glides = glides.filter { live.contains($0.key) }
+        rows = next
+    }
+
+    /// Chooses how to control a newly connected display: DisplayServices, else DDC, else Can't change.
+    private func resolve(_ info: DisplayInfo) -> BrightnessRow {
+        if let level = system.brightness(of: info.id, via: .displayServices) {
+            return makeRow(info, control: .displayServices, level: level)
+        }
+        if !info.isBuiltin, let level = system.brightness(of: info.id, via: .ddc) {
+            return makeRow(info, control: .ddc, level: level)
+        }
+        return BrightnessRow(id: info.id, name: info.name, level: 0, canBoost: false, isBuiltin: info.isBuiltin,
+                             control: nil)
+    }
+
+    private func makeRow(_ info: DisplayInfo, control: BrightnessControl, level: Double) -> BrightnessRow {
+        var canBoost = false
+        if info.isBuiltin {
+            potentialHeadroom = max(1, system.headroom(of: info.id).potential)
+            canBoost = potentialHeadroom > 1.01
+        }
+        glides[info.id] = Glide(current: level, lastSet: level)
+        return BrightnessRow(id: info.id, name: info.name, level: level, canBoost: canBoost,
+                             isBuiltin: info.isBuiltin, control: control)
     }
 
     /// Exponential easing: frame-rate independent, and a new target mid-glide turns smoothly.
     private func tick(_ dt: Double) {
-        guard let row = builtin else { return frames.stop() }
-        current += (row.level - current) * (1 - exp(-dt / Self.timeConstant))
-        if abs(row.level - current) < 0.0005 { current = row.level }
-        let waitingForHeadroom = apply(current, on: row.id)
-        guard current == row.level else { return }
-        if waitingForHeadroom, headroomWaited < Self.headroomWait {
-            headroomWaited += dt
-        } else {
-            frames.stop()
+        for row in rows {
+            guard var glide = glides[row.id], glide.isMoving, let control = row.control else { continue }
+            glide.current += (row.level - glide.current) * (1 - exp(-dt / Self.timeConstant))
+            if abs(row.level - glide.current) < 0.0005 { glide.current = row.level }
+            let waitingForHeadroom = apply(row, control: control, glide: &glide)
+            if glide.current == row.level {
+                if waitingForHeadroom, glide.headroomWaited < Self.headroomWait {
+                    glide.headroomWaited += dt
+                } else {
+                    glide.isMoving = false
+                }
+            }
+            glides[row.id] = glide
         }
+        if !glides.values.contains(where: \.isMoving) { frames.stop() }
     }
 
-    /// Puts `level` on screen. Returns whether the Boost is held back by headroom macOS hasn't granted yet.
-    private func apply(_ level: Double, on display: CGDirectDisplayID) -> Bool {
-        let brightness = scale.systemBrightness(at: level)
-        if lastSystemBrightness != brightness {
-            system.setBrightness(brightness, of: display)
-            lastSystemBrightness = brightness
+    /// Puts the glide's current level on screen. Returns whether the Boost is held back by headroom macOS
+    /// hasn't granted yet.
+    private func apply(_ row: BrightnessRow, control: BrightnessControl, glide: inout Glide) -> Bool {
+        let scale = scale(for: row)
+        let brightness = scale.systemBrightness(at: glide.current)
+        if glide.lastSet != brightness {
+            system.setBrightness(brightness, of: row.id, via: control)
+            glide.lastSet = brightness
         }
-        let factor = scale.boostFactor(at: level)
+        guard row.canBoost else { return false }
+        let factor = scale.boostFactor(at: glide.current)
         guard factor > 1.0005 else {
             dropBoost()
             return false
         }
-        let allowed = min(factor, max(1, system.headroom(of: display).current))
-        system.applyBoost(allowed, on: display)
+        let allowed = min(factor, max(1, system.headroom(of: row.id).current))
+        system.applyBoost(allowed, on: row.id)
         boostShown = true
         return allowed < factor - 0.001
     }

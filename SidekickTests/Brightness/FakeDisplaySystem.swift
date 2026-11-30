@@ -6,9 +6,12 @@ import Foundation
 @MainActor
 final class FakeDisplaySystem: DisplaySystem {
     var displayList: [DisplayInfo] = [DisplayInfo(id: 1, name: "Built-in Display", isBuiltin: true)]
-    /// What each display's brightness is (0…1). Missing means it can't be read.
+    /// Each display's brightness through DisplayServices (0…1). Missing means DisplayServices can't control it.
     var levels: [CGDirectDisplayID: Double] = [1: 0.5]
-    private(set) var setCalls: [(CGDirectDisplayID, Double)] = []
+    /// Each display's brightness through DDC (0…1). Missing means no valid DDC reply.
+    var ddcLevels: [CGDirectDisplayID: Double] = [:]
+    private(set) var setCalls: [(CGDirectDisplayID, Double, BrightnessControl)] = []
+    private(set) var ddcReads = 0
     /// The most the panel could ever show (16 on an M4 Pro XDR screen); 1 means no XDR.
     var potentialHeadroom: Double = 16
     /// What macOS has granted so far. It ramps up after the Boost starts, so tests raise it by hand.
@@ -16,12 +19,26 @@ final class FakeDisplaySystem: DisplaySystem {
     /// The Boost factor on screen, or nil when the colours are the system's own.
     private(set) var boost: Double?
     private(set) var boostCalls: [Double] = []
+    private var onChange: (@MainActor () -> Void)?
+    var isListening: Bool { onChange != nil }
 
     func displays() -> [DisplayInfo] { displayList }
-    func brightness(of display: CGDirectDisplayID) -> Double? { levels[display] }
-    func setBrightness(_ value: Double, of display: CGDirectDisplayID) {
-        setCalls.append((display, value))
-        levels[display] = value
+
+    func brightness(of display: CGDirectDisplayID, via control: BrightnessControl) -> Double? {
+        switch control {
+        case .displayServices: return levels[display]
+        case .ddc:
+            ddcReads += 1
+            return ddcLevels[display]
+        }
+    }
+
+    func setBrightness(_ value: Double, of display: CGDirectDisplayID, via control: BrightnessControl) {
+        setCalls.append((display, value, control))
+        switch control {
+        case .displayServices: levels[display] = value
+        case .ddc: ddcLevels[display] = value
+        }
     }
 
     func headroom(of display: CGDirectDisplayID) -> (potential: Double, current: Double) {
@@ -34,6 +51,15 @@ final class FakeDisplaySystem: DisplaySystem {
     }
 
     func removeBoost() { boost = nil }
+
+    func startListening(_ onChange: @escaping @MainActor () -> Void) { self.onChange = onChange }
+    func stopListening() { onChange = nil }
+
+    /// A display connected or disconnected, or the lid opened or closed: macOS tells the listener.
+    func reconfigure(_ displays: [DisplayInfo]) {
+        displayList = displays
+        onChange?()
+    }
 }
 
 /// Frames delivered by hand, so easing is tested without real time.

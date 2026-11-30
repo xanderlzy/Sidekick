@@ -124,6 +124,13 @@ The display under the mouse pointer when F1/F2 is pressed. Brightness keys alway
 **Can't change**:
 The state of a display whose brightness Sidekick can't set, by either DisplayServices or DDC. The display still has a row in the menu, but it is greyed out.
 
+**Control**:
+How Sidekick sets one display's brightness, chosen once when the display connects: DisplayServices first, then DDC only if the monitor gives a valid reply, otherwise Can't change. External levels are read from the monitor and never saved.
+_Avoid_: backend, driver
+
+**Off (built-in display)**:
+The built-in display while the lid is closed. Its row stays in the menu, greyed out, and says "Built-in display is off". Closing the lid removes the Boost.
+
 ### Shared
 
 **Indicator**:

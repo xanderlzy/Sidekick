@@ -54,7 +54,7 @@ struct BrightnessToolTests {
     @Test func stopLeavesNothingBehind() {
         let rig = makeRig()
         rig.tool.start()
-        rig.tool.controller.setLevel(0.9)
+        rig.tool.controller.setLevel(0.9, of: 1)
         rig.tool.stop()
         #expect(!rig.tool.isRunning)
         #expect(!rig.bar.isInstalled)

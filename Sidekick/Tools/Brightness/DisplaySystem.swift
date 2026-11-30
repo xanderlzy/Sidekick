@@ -8,13 +8,21 @@ struct DisplayInfo: Equatable, Sendable {
     let isBuiltin: Bool
 }
 
+/// How Sidekick sets a display's brightness, chosen once when the display connects.
+enum BrightnessControl: Equatable, Sendable {
+    /// The private DisplayServices framework (ADR 0014). Tried first on every display.
+    case displayServices
+    /// DDC/CI over the display cable, used only when DisplayServices can't and the monitor's reply is valid.
+    case ddc
+}
+
 /// Everything Brightness needs from the displays. Mocked in tests.
 @MainActor
 protocol DisplaySystem: AnyObject {
     func displays() -> [DisplayInfo]
-    /// 0…1, or nil when the display's brightness can't be read.
-    func brightness(of display: CGDirectDisplayID) -> Double?
-    func setBrightness(_ value: Double, of display: CGDirectDisplayID)
+    /// 0…1, or nil when `control` can't read (and so can't set) the display's brightness.
+    func brightness(of display: CGDirectDisplayID, via control: BrightnessControl) -> Double?
+    func setBrightness(_ value: Double, of display: CGDirectDisplayID, via control: BrightnessControl)
     /// EDR headroom: the most the panel could ever show, and what macOS has granted so far (it ramps up
     /// after the Boost starts). 1 means none.
     func headroom(of display: CGDirectDisplayID) -> (potential: Double, current: Double)
@@ -22,4 +30,7 @@ protocol DisplaySystem: AnyObject {
     func applyBoost(_ factor: Double, on display: CGDirectDisplayID)
     /// Puts the system's own colours back. Harmless when there's no Boost.
     func removeBoost()
+    /// Calls `onChange` after a display connects or disconnects, or the lid opens or closes.
+    func startListening(_ onChange: @escaping @MainActor () -> Void)
+    func stopListening()
 }

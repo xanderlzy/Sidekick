@@ -12,7 +12,8 @@ final class BrightnessStatusItem: NSObject, StatusMenuBar, NSMenuDelegate {
 
     private var item: NSStatusItem?
     private var menu: NSMenu?
-    private var row: BrightnessRowView?
+    /// The entries the open menu shows, and the view for each.
+    private var shown: [(entry: BrightnessMenuEntry, view: NSView)] = []
     private(set) var isOpen = false
     /// Bumped on close and remove, so a queued observation hop from an earlier opening does nothing.
     private var generation = 0
@@ -51,7 +52,7 @@ final class BrightnessStatusItem: NSObject, StatusMenuBar, NSMenuDelegate {
         controller.watch(false)
         menu?.delegate = nil
         menu?.removeAllItems()
-        row = nil
+        shown = []
         if let item {
             item.menu = nil
             NSStatusBar.system.removeStatusItem(item)
@@ -104,7 +105,7 @@ final class BrightnessStatusItem: NSObject, StatusMenuBar, NSMenuDelegate {
 
     private func observe(_ generation: Int) {
         withObservationTracking {
-            _ = controller.builtin
+            _ = controller.rows
             _ = controller.scale
         } onChange: { [weak self] in
             RunLoop.main.perform(inModes: [.common]) { [weak self] in
@@ -115,8 +116,12 @@ final class BrightnessStatusItem: NSObject, StatusMenuBar, NSMenuDelegate {
 
     private func changed(_ generation: Int) {
         guard isOpen, generation == self.generation else { return }
-        if let builtin = controller.builtin, let row, row.fits(builtin) {
-            row.configure(builtin, scale: controller.scale)
+        let entries = BrightnessMenuModel.entries(for: controller.rows)
+        if entries.count == shown.count, zip(entries, shown).allSatisfy({ $0.sameShape(as: $1.entry) }) {
+            for (entry, view) in zip(entries, shown.map(\.view)) {
+                if case let .slider(row) = entry { (view as? BrightnessRowView)?.configure(row, scale: controller.scale(for: row)) }
+            }
+            shown = zip(entries, shown.map(\.view)).map { ($0, $1) }
         } else {
             rebuild()
         }
@@ -126,15 +131,23 @@ final class BrightnessStatusItem: NSObject, StatusMenuBar, NSMenuDelegate {
     private func rebuild() {
         guard let menu else { return }
         menu.removeAllItems()
-        row = nil
+        shown = []
         menu.addItem(viewItem(MenuHeaderView(title: "Brightness")))
-        if let builtin = controller.builtin {
-            let view = BrightnessRowView(canBoost: builtin.canBoost)
-            view.onChange = { [weak self] value in self?.controller.setLevel(value) }
-            view.configure(builtin, scale: controller.scale)
-            row = view
+        for entry in BrightnessMenuModel.entries(for: controller.rows) {
+            let view: NSView
+            switch entry {
+            case let .slider(row):
+                let slider = BrightnessRowView(canBoost: row.canBoost)
+                slider.onChange = { [weak self] value in self?.controller.setLevel(value, of: row.id) }
+                slider.configure(row, scale: controller.scale(for: row))
+                view = slider
+            case let .unavailable(_, name, message):
+                view = BrightnessUnavailableView(name: name, message: message)
+            }
+            shown.append((entry, view))
             menu.addItem(viewItem(view))
-        } else {
+        }
+        if shown.isEmpty {
             menu.addItem(viewItem(MenuCaptionView(text: "No display's brightness can be changed.",
                                                   font: MenuMetrics.menuFont, leading: MenuMetrics.inset,
                                                   top: 3, bottom: 3)))
@@ -193,9 +206,6 @@ final class BrightnessRowView: NSView {
 
     private var scale = BrightnessScale(limit: 1)
 
-    /// Whether this view was built for `row`'s range; if not, the menu builds a new one.
-    func fits(_ row: BrightnessRow) -> Bool { row.canBoost == canBoost }
-
     func configure(_ row: BrightnessRow, scale: BrightnessScale) {
         self.scale = scale
         name.stringValue = row.name
@@ -228,5 +238,43 @@ final class BrightnessRowView: NSView {
     @objc private func slide() {
         percent.stringValue = scale.percent(at: slider.doubleValue)
         onChange?(slider.doubleValue)
+    }
+}
+
+/// A display without a slider, greyed out: its name, then why (Can't change, or the lid is closed).
+final class BrightnessUnavailableView: NSView {
+    private let name = makeMenuLabel(MenuMetrics.menuFont, .disabledControlTextColor)
+    private let glyph = NSImageView()
+    private let message = makeMenuLabel(MenuMetrics.captionFont, .tertiaryLabelColor)
+
+    init(name: String, message: String) {
+        super.init(frame: NSRect(x: 0, y: 0, width: MenuMetrics.width, height: 46))
+        self.name.stringValue = name
+        self.message.stringValue = message
+        let image = NSImage(systemSymbolName: "sun.max", accessibilityDescription: nil)?
+            .withSymbolConfiguration(.init(pointSize: 12, weight: .regular))
+        image?.isTemplate = true
+        glyph.image = image
+        glyph.contentTintColor = .tertiaryLabelColor
+        glyph.imageScaling = .scaleNone
+        setAccessibilityElement(true)
+        setAccessibilityRole(.staticText)
+        setAccessibilityLabel("\(name): \(message)")
+        for view in [self.name, glyph, self.message] { addSubview(view) }
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    override var isFlipped: Bool { true }
+
+    override func layout() {
+        super.layout()
+        let m = MenuMetrics.self
+        let nameHeight = name.intrinsicContentSize.height
+        name.frame = NSRect(x: m.inset, y: 5 + (18 - nameHeight) / 2, width: bounds.width - 2 * m.inset, height: nameHeight)
+        glyph.frame = NSRect(x: m.inset, y: 26, width: m.icon, height: m.icon)
+        let height = message.intrinsicContentSize.height
+        message.frame = NSRect(x: m.textX, y: 25 + (18 - height) / 2, width: bounds.width - m.textX - m.inset,
+                               height: height)
     }
 }

@@ -1,0 +1,34 @@
+import Testing
+@testable import Sidekick
+
+struct BrightnessMenuModelTests {
+    private let builtin = BrightnessRow(id: 1, name: "Built-in Display", level: 0.7, canBoost: true, isBuiltin: true,
+                                        control: .displayServices)
+    private let w270 = BrightnessRow(id: 3, name: "W270 ULTRA", level: 0.4, canBoost: false, isBuiltin: false,
+                                     control: .ddc)
+
+    @Test func eachDisplayItCanChangeGetsASlider() {
+        #expect(BrightnessMenuModel.entries(for: [builtin, w270]) == [.slider(builtin), .slider(w270)])
+    }
+
+    @Test func aDisplayItCantChangeIsGreyedOutWithTheReason() {
+        let tv = BrightnessRow(id: 5, name: "LG TV", level: 0, canBoost: false, isBuiltin: false, control: nil)
+        #expect(BrightnessMenuModel.entries(for: [builtin, tv]) == [
+            .slider(builtin),
+            .unavailable(id: 5, name: "LG TV", message: "Can't change this display's brightness"),
+        ])
+    }
+
+    @Test func withTheLidClosedTheBuiltInDisplayIsShownAsOff() {
+        let off = BrightnessRow(id: 1, name: "Built-in Display", level: 0, canBoost: false, isBuiltin: true,
+                                control: nil, isOff: true)
+        #expect(BrightnessMenuModel.entries(for: [off, w270]) == [
+            .unavailable(id: 1, name: "Built-in Display", message: "Built-in display is off"),
+            .slider(w270),
+        ])
+    }
+
+    @Test func noDisplaysMeansNoEntries() {
+        #expect(BrightnessMenuModel.entries(for: []).isEmpty)
+    }
+}

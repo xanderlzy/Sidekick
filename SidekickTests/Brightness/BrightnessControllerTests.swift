@@ -35,7 +35,7 @@ struct BrightnessControllerTests {
     @Test func settingALevelGlidesTheDisplayThereThenStops() throws {
         let rig = makeRig(level: 0.5)
         rig.controller.start()
-        rig.controller.setLevel(0.9)
+        rig.controller.setLevel(0.9, of: 1)
 
         rig.frames.run(seconds: 1.0 / 120)
         let first = try #require(rig.system.levels[1])
@@ -50,7 +50,7 @@ struct BrightnessControllerTests {
     @Test func aGlideIsMostlyDoneInAQuarterSecond() throws {
         let rig = makeRig(level: 0.2)
         rig.controller.start()
-        rig.controller.setLevel(1)
+        rig.controller.setLevel(1, of: 1)
         rig.frames.run(seconds: 0.25)
         let level = try #require(rig.system.levels[1])
         #expect(level > 0.95 && level < 1)
@@ -60,11 +60,11 @@ struct BrightnessControllerTests {
         let rig = makeRig(level: 0.5)
         rig.system.potentialHeadroom = 1 // no XDR
         rig.controller.start()
-        rig.controller.setLevel(1.4)
+        rig.controller.setLevel(1.4, of: 1)
         rig.frames.run(seconds: 1)
         #expect(rig.system.levels[1] == 1)
         #expect(rig.system.boost == nil)
-        rig.controller.setLevel(-0.3)
+        rig.controller.setLevel(-0.3, of: 1)
         rig.frames.run(seconds: 1)
         #expect(rig.system.levels[1] == 0)
     }
@@ -72,13 +72,13 @@ struct BrightnessControllerTests {
     @Test func stoppingMidGlideLeavesNothingRunning() {
         let rig = makeRig(level: 0.5)
         rig.controller.start()
-        rig.controller.setLevel(0.9)
+        rig.controller.setLevel(0.9, of: 1)
         rig.frames.run(seconds: 0.02)
         rig.controller.stop()
         #expect(!rig.frames.isRunning)
         #expect(rig.controller.builtin == nil)
         let calls = rig.system.setCalls.count
-        rig.controller.setLevel(0.1)
+        rig.controller.setLevel(0.1, of: 1)
         #expect(!rig.frames.isRunning)
         #expect(rig.system.setCalls.count == calls)
     }
@@ -96,7 +96,7 @@ struct BrightnessControllerTests {
         rig.system.levels[1] = 0.3 // Control Center, auto-brightness
         rig.controller.refresh()
         #expect(rig.controller.builtin?.level == 0.3)
-        rig.controller.setLevel(0.3)
+        rig.controller.setLevel(0.3, of: 1)
         rig.frames.run(seconds: 0.1)
         #expect(rig.system.levels[1] == 0.3)
     }
@@ -104,7 +104,7 @@ struct BrightnessControllerTests {
     @Test func refreshDuringAGlideKeepsTheGlide() {
         let rig = makeRig(level: 0.2)
         rig.controller.start()
-        rig.controller.setLevel(0.8)
+        rig.controller.setLevel(0.8, of: 1)
         rig.frames.run(seconds: 0.02)
         rig.controller.refresh()
         rig.frames.run(seconds: 1)
@@ -114,7 +114,7 @@ struct BrightnessControllerTests {
     @Test func theRowShowsTheChosenLevelStraightAway() {
         let rig = makeRig(level: 0.2)
         rig.controller.start()
-        rig.controller.setLevel(0.8)
+        rig.controller.setLevel(0.8, of: 1)
         rig.frames.run(seconds: 0.02)
         #expect(rig.controller.builtin?.level == 0.8)
         #expect(rig.system.levels[1]! < 0.8)
@@ -123,10 +123,10 @@ struct BrightnessControllerTests {
     @Test func aNewLevelMidGlideTurnsAroundWithoutOvershooting() throws {
         let rig = makeRig(level: 0.2)
         rig.controller.start()
-        rig.controller.setLevel(0.9)
+        rig.controller.setLevel(0.9, of: 1)
         rig.frames.run(seconds: 0.05)
         let turn = try #require(rig.system.levels[1])
-        rig.controller.setLevel(0.4)
+        rig.controller.setLevel(0.4, of: 1)
         var seen: [Double] = []
         for _ in 0..<60 {
             rig.frames.run(seconds: 1.0 / 120)
@@ -175,12 +175,172 @@ struct BrightnessControllerTests {
         let rig = makeRig(level: 0.2)
         rig.controller.start()
         rig.controller.watch(true)
-        rig.controller.setLevel(0.8)
+        rig.controller.setLevel(0.8, of: 1)
         rig.frames.run(seconds: 0.02)
         rig.watcher.run(seconds: 1.0 / 30)
         #expect(rig.controller.builtin?.level == 0.8)
         rig.frames.run(seconds: 1)
         #expect(rig.system.levels[1] == 0.8)
+    }
+
+    // MARK: External displays
+
+    private static let w270 = DisplayInfo(id: 3, name: "W270 ULTRA", isBuiltin: false)
+    private static let laptop = DisplayInfo(id: 1, name: "Built-in Display", isBuiltin: true)
+
+    @Test func anExternalMonitorDisplayServicesCanControlGetsItsOwnRowAfterTheBuiltIn() {
+        let rig = makeRig(level: 0.5)
+        rig.system.displayList = [Self.w270, Self.laptop]
+        rig.system.levels[3] = 0.8
+        rig.controller.start()
+        #expect(rig.controller.rows.map(\.name) == ["Built-in Display", "W270 ULTRA"])
+        let external = rig.controller.rows[1]
+        #expect(external.control == .displayServices)
+        #expect(external.level == 0.8)
+        #expect(!external.canBoost)
+        #expect(external.maxLevel == 1)
+    }
+
+    @Test func ddcIsTriedOnlyWhenDisplayServicesCantControlTheDisplay() {
+        let rig = makeRig()
+        let dell = DisplayInfo(id: 4, name: "DELL U2723QE", isBuiltin: false)
+        rig.system.displayList = [Self.laptop, Self.w270, dell]
+        rig.system.levels[3] = 0.8
+        rig.system.ddcLevels = [3: 0.2, 4: 0.6]
+        rig.controller.start()
+        #expect(rig.controller.rows.map(\.control) == [.displayServices, .displayServices, .ddc])
+        #expect(rig.controller.rows[1].level == 0.8)
+        #expect(rig.controller.rows[2].level == 0.6)
+        #expect(rig.system.ddcReads == 1)
+    }
+
+    @Test func aDisplayNeitherCanControlIsListedAsCantChange() {
+        let rig = makeRig()
+        rig.system.displayList = [Self.laptop, Self.w270]
+        rig.controller.start()
+        let row = rig.controller.rows[1]
+        #expect(row.name == "W270 ULTRA")
+        #expect(row.control == nil)
+        rig.controller.setLevel(0.3, of: 3)
+        #expect(!rig.frames.isRunning)
+        #expect(!rig.system.setCalls.contains { $0.0 == 3 })
+    }
+
+    @Test func externalsGlideThroughTheirOwnControlAndStopAtFullBrightness() {
+        let rig = makeRig()
+        rig.system.displayList = [Self.laptop, Self.w270]
+        rig.system.ddcLevels[3] = 0.4
+        rig.controller.start()
+        rig.controller.setLevel(1.7, of: 3)
+        rig.frames.run(seconds: 1)
+        #expect(rig.system.ddcLevels[3] == 1)
+        #expect(rig.system.setCalls.allSatisfy { $0.0 == 3 && $0.2 == .ddc })
+        #expect(rig.system.boost == nil)
+        #expect(rig.controller.rows[1].level == 1)
+    }
+
+    @Test func externalsAndTheBuiltInGlideAtTheSameTime() {
+        let rig = makeRig(level: 0.2)
+        rig.system.displayList = [Self.laptop, Self.w270]
+        rig.system.levels[3] = 0.9
+        rig.controller.start()
+        rig.controller.setLevel(0.8, of: 1)
+        rig.frames.run(seconds: 0.05)
+        rig.controller.setLevel(0.1, of: 3)
+        rig.frames.run(seconds: 1)
+        #expect(rig.system.levels[1] == 0.8)
+        #expect(rig.system.levels[3] == 0.1)
+        #expect(!rig.frames.isRunning)
+    }
+
+    @Test func theWatcherFollowsDisplayServicesMonitorsButNeverReadsDDCAgain() {
+        let rig = makeRig()
+        let dell = DisplayInfo(id: 4, name: "DELL U2723QE", isBuiltin: false)
+        rig.system.displayList = [Self.laptop, Self.w270, dell]
+        rig.system.levels[3] = 0.8
+        rig.system.ddcLevels[4] = 0.6
+        rig.controller.start()
+        rig.controller.watch(true)
+        rig.system.levels[3] = 0.5
+        rig.watcher.run(seconds: 0.5)
+        #expect(rig.controller.rows[1].level == 0.5)
+        #expect(rig.system.ddcReads == 1)
+    }
+
+    // MARK: Connecting, disconnecting, the lid
+
+    @Test func listensForDisplayChangesOnlyWhileStarted() {
+        let rig = makeRig()
+        #expect(!rig.system.isListening)
+        rig.controller.start()
+        #expect(rig.system.isListening)
+        rig.controller.stop()
+        #expect(!rig.system.isListening)
+    }
+
+    @Test func connectingAMonitorAddsItsRowAndDisconnectingRemovesIt() {
+        let rig = makeRig(level: 0.5)
+        rig.controller.start()
+        rig.controller.setLevel(0.7, of: 1)
+        rig.frames.run(seconds: 0.02)
+
+        rig.system.levels[3] = 0.4
+        rig.system.reconfigure([Self.laptop, Self.w270])
+        #expect(rig.controller.rows.map(\.name) == ["Built-in Display", "W270 ULTRA"])
+        #expect(rig.controller.rows[0].level == 0.7) // the built-in row is kept, mid-glide
+        #expect(rig.controller.rows[1].level == 0.4)
+
+        rig.controller.setLevel(0.9, of: 3)
+        rig.frames.run(seconds: 0.02)
+        rig.system.reconfigure([Self.laptop])
+        #expect(rig.controller.rows.map(\.name) == ["Built-in Display"])
+        rig.frames.run(seconds: 1)
+        #expect(rig.system.levels[1] == 0.7)
+        #expect(!rig.frames.isRunning)
+    }
+
+    @Test func aMonitorIsSetUpOnlyOnceWhileItStaysConnected() {
+        let rig = makeRig()
+        let dell = DisplayInfo(id: 4, name: "DELL U2723QE", isBuiltin: false)
+        rig.system.displayList = [Self.laptop, dell]
+        rig.system.ddcLevels[4] = 0.6
+        rig.controller.start()
+        rig.system.reconfigure([Self.laptop, dell, Self.w270]) // another monitor connects
+        #expect(rig.system.ddcReads == 2) // the DELL once, the W270 once
+        #expect(rig.controller.rows.map(\.control) == [.displayServices, .ddc, nil])
+    }
+
+    @Test func closingTheLidShowsTheBuiltInDisplayAsOffAndRemovesTheBoost() {
+        let rig = makeRig(level: 1)
+        rig.system.displayList = [Self.laptop, Self.w270]
+        rig.system.levels[3] = 0.8
+        rig.controller.start()
+        rig.controller.setLevel(1.5, of: 1)
+        rig.frames.run(seconds: 1)
+        #expect(rig.system.boost != nil)
+
+        rig.system.levels[1] = nil
+        rig.system.reconfigure([Self.w270])
+        #expect(rig.system.boost == nil)
+        #expect(rig.controller.rows.map(\.name) == ["Built-in Display", "W270 ULTRA"])
+        #expect(rig.controller.rows[0].isOff)
+        #expect(rig.controller.builtin == nil)
+        rig.controller.setLevel(0.5, of: 1)
+        #expect(!rig.frames.isRunning)
+
+        rig.system.levels[1] = 0.9
+        rig.system.reconfigure([Self.laptop, Self.w270]) // the lid opens
+        #expect(rig.controller.rows[0].isOff == false)
+        #expect(rig.controller.builtin?.level == 0.9)
+    }
+
+    @Test func aMacWithoutABuiltInDisplayHasNoOffRow() {
+        let rig = makeRig()
+        rig.system.displayList = [Self.w270]
+        rig.system.levels = [3: 0.5]
+        rig.controller.start()
+        rig.system.reconfigure([Self.w270])
+        #expect(rig.controller.rows.map(\.name) == ["W270 ULTRA"])
     }
 
     // MARK: Boost
@@ -201,12 +361,12 @@ struct BrightnessControllerTests {
     @Test func aboveFullBrightnessTheScreenIsBoostedOnTheWayToTheLimit() {
         let rig = makeRig(level: 0.8)
         rig.controller.start()
-        rig.controller.setLevel(1.5) // halfway into the Boost; the default limit is 160%
+        rig.controller.setLevel(1.5, of: 1) // halfway into the Boost; the default limit is 160%
         rig.frames.run(seconds: 1)
         #expect(rig.system.levels[1] == 1)
         #expect(abs((rig.system.boost ?? 0) - 1.3) < 0.0001)
 
-        rig.controller.setLevel(2)
+        rig.controller.setLevel(2, of: 1)
         rig.frames.run(seconds: 1)
         #expect(abs((rig.system.boost ?? 0) - 1.6) < 0.0001)
     }
@@ -214,9 +374,9 @@ struct BrightnessControllerTests {
     @Test func goingBackBelowFullBrightnessRemovesTheBoost() {
         let rig = makeRig(level: 0.8)
         rig.controller.start()
-        rig.controller.setLevel(1.5)
+        rig.controller.setLevel(1.5, of: 1)
         rig.frames.run(seconds: 1)
-        rig.controller.setLevel(0.6)
+        rig.controller.setLevel(0.6, of: 1)
         rig.frames.run(seconds: 1)
         #expect(rig.system.boost == nil)
         #expect(rig.system.levels[1] == 0.6)
@@ -226,7 +386,7 @@ struct BrightnessControllerTests {
         let rig = makeRig(level: 1)
         rig.system.currentHeadroom = 1.07 // the moment the HDR pixel appears
         rig.controller.start()
-        rig.controller.setLevel(2)
+        rig.controller.setLevel(2, of: 1)
         rig.frames.run(seconds: 0.1)
         #expect(rig.system.boostCalls.allSatisfy { $0 <= 1.07 + 1e-9 })
         #expect(rig.frames.isRunning)
@@ -244,7 +404,7 @@ struct BrightnessControllerTests {
         let rig = makeRig(level: 1)
         rig.system.potentialHeadroom = 1.4
         rig.controller.start()
-        rig.controller.setLevel(2)
+        rig.controller.setLevel(2, of: 1)
         rig.frames.run(seconds: 1)
         #expect(abs((rig.system.boost ?? 0) - 1.4) < 0.0001)
     }
@@ -253,7 +413,7 @@ struct BrightnessControllerTests {
         let rig = makeRig(level: 1)
         rig.controller.start()
         #expect(rig.controller.boostLimit == 1.6)
-        rig.controller.setLevel(2)
+        rig.controller.setLevel(2, of: 1)
         rig.frames.run(seconds: 1)
         rig.controller.boostLimit = 2
         rig.frames.run(seconds: 1)
@@ -271,7 +431,7 @@ struct BrightnessControllerTests {
     @Test func stoppingRemovesTheBoostAtOnce() {
         let rig = makeRig(level: 1)
         rig.controller.start()
-        rig.controller.setLevel(1.8)
+        rig.controller.setLevel(1.8, of: 1)
         rig.frames.run(seconds: 1)
         #expect(rig.system.boost != nil)
         rig.controller.stop()
@@ -282,7 +442,7 @@ struct BrightnessControllerTests {
         let rig = makeRig(level: 1)
         rig.controller.start()
         rig.controller.watch(true)
-        rig.controller.setLevel(1.5)
+        rig.controller.setLevel(1.5, of: 1)
         rig.frames.run(seconds: 1)
         rig.watcher.run(seconds: 1.0 / 30) // macOS still reports 100%
         #expect(rig.controller.builtin?.level == 1.5)
