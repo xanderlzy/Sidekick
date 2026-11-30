@@ -29,7 +29,8 @@ struct BrightnessToolTests {
         let bar = FakeStatusMenuBar()
         let tap = FakeKeyTap()
         let indicator = FakeIndicator()
-        let tool = BrightnessTool(system: system, frames: frames, watcher: FakeFrameDriver(), menuBar: { _ in bar },
+        let tool = BrightnessTool(system: system, frames: frames, watcher: FakeFrameDriver(),
+                                  monitor: FakeFrameDriver(), power: FakePowerState(), menuBar: { _ in bar },
                                   mediaKeys: MediaKeys(tap: tap), indicator: indicator, targetDisplay: { 1 },
                                   defaults: defaults)
         return Rig(tool: tool, system: system, frames: frames, bar: bar, tap: tap, indicator: indicator)

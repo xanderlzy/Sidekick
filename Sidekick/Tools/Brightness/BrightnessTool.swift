@@ -29,6 +29,8 @@ final class BrightnessTool: Tool {
     init(system: (any DisplaySystem)? = nil,
          frames: (any FrameDriver)? = nil,
          watcher: (any FrameDriver)? = nil,
+         monitor: (any FrameDriver)? = nil,
+         power: (any PowerState)? = nil,
          menuBar: ((BrightnessController) -> any StatusMenuBar)? = nil,
          mediaKeys: MediaKeys? = nil,
          indicator: (any IndicatorShowing)? = nil,
@@ -36,7 +38,8 @@ final class BrightnessTool: Tool {
          defaults: UserDefaults = .standard) {
         let controller = BrightnessController(system: system ?? CoreDisplaySystem(), frames: frames ?? TimerFrameDriver(),
                                               watcher: watcher ?? TimerFrameDriver(interval: 1.0 / 30),
-                                              defaults: defaults)
+                                              monitor: monitor ?? TimerFrameDriver(interval: 1),
+                                              power: power ?? SystemPowerState(), defaults: defaults)
         self.controller = controller
         self.defaults = defaults
         self.mediaKeys = mediaKeys ?? .shared

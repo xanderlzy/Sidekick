@@ -68,8 +68,9 @@ final class FakeDisplaySystem: DisplaySystem {
 /// The Mac's heat and battery, set by the test.
 @MainActor
 final class FakePowerState: PowerState {
-    var stop: SafetyStop?
-    func safetyStop() -> SafetyStop? { stop }
+    /// Why the Boost mustn't run now, or nil when it's safe.
+    var reason: SafetyStop?
+    func safetyStop() -> SafetyStop? { reason }
 }
 
 /// Frames delivered by hand, so easing is tested without real time.

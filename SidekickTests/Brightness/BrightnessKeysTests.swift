@@ -22,7 +22,7 @@ struct BrightnessKeysTests {
             system.levels = [1: builtin]
             if let external { system.levels[3] = external }
             controller = BrightnessController(system: system, frames: frames, watcher: FakeFrameDriver(),
-                                              defaults: UserDefaults(suiteName: "BrightnessKeysTests-\(UUID())")!)
+                                              monitor: FakeFrameDriver(), power: FakePowerState(), defaults: UserDefaults(suiteName: "BrightnessKeysTests-\(UUID())")!)
             controller.start()
             keys = BrightnessKeys(controller: controller, indicator: indicator, target: { [unowned self] in self.target })
         }
@@ -115,7 +115,7 @@ struct BrightnessKeysTests {
         let fresh = Rig(builtin: 0.5)
         fresh.system.levels = [:] // DisplayServices broke after an update (ADR 0014)
         let controller = BrightnessController(system: fresh.system, frames: fresh.frames, watcher: FakeFrameDriver(),
-                                              defaults: UserDefaults(suiteName: "BrightnessKeysTests-\(UUID())")!)
+                                              monitor: FakeFrameDriver(), power: FakePowerState(), defaults: UserDefaults(suiteName: "BrightnessKeysTests-\(UUID())")!)
         controller.start()
         let keys = BrightnessKeys(controller: controller, indicator: fresh.indicator, target: { 1 })
         #expect(!keys.handle(.brightnessUp, fine: false))

@@ -105,17 +105,18 @@ final class BrightnessController {
     @ObservationIgnored private var glides: [CGDirectDisplayID: Glide] = [:]
     @ObservationIgnored private var potentialHeadroom: Double = 1
     @ObservationIgnored private var boostShown = false
+    /// The saved Boost is still waiting for the built-in display, which can be late at login.
+    @ObservationIgnored private var restorePending = false
     /// The built-in display once seen, so a closed lid shows it as off instead of dropping its row.
     @ObservationIgnored private var lastBuiltin: DisplayInfo?
 
     init(system: any DisplaySystem, frames: any FrameDriver, watcher: any FrameDriver,
-         monitor: (any FrameDriver)? = nil, power: (any PowerState)? = nil,
-         defaults: UserDefaults = .standard) {
+         monitor: any FrameDriver, power: any PowerState, defaults: UserDefaults = .standard) {
         self.system = system
         self.frames = frames
         self.watcher = watcher
-        self.monitor = monitor ?? TimerFrameDriver(interval: 1)
-        self.power = power ?? SystemPowerState()
+        self.monitor = monitor
+        self.power = power
         self.defaults = defaults
         storedBoostEnabled = defaults.object(forKey: Self.boostEnabledKey) as? Bool ?? true
         storedBoostLimit = Self.clampLimit(defaults.object(forKey: Self.boostLimitKey) as? Double
@@ -128,6 +129,7 @@ final class BrightnessController {
 
     func start() {
         reconcile()
+        restorePending = true
         restoreBoost()
         system.startListening { [weak self] in self?.reconcile() }
     }
@@ -142,6 +144,8 @@ final class BrightnessController {
         glides = [:]
         rows = []
         lastBuiltin = nil
+        safetyStop = nil
+        restorePending = false
     }
 
     /// While on, follows brightness changes made elsewhere (F1/F2, Control Center) as they happen.
@@ -164,15 +168,16 @@ final class BrightnessController {
             guard row.control != nil else {
                 if row.isBuiltin, let level = system.brightness(of: row.id, via: .displayServices) {
                     rows[index] = setUp(row.info, control: .displayServices, level: level)
+                    restoreBoost()
                 }
                 continue
             }
             guard let level = system.brightness(of: row.id, via: .displayServices), level != row.level else { continue }
             if row.isBoosted {
                 guard level < BrightnessScale.full - 0.001 else { continue }
-                dropBoost()
-                forgetBoost()
+                endBoost()
             }
+            if row.isBuiltin { safetyStop = nil } // the user changed it elsewhere
             rows[index].level = level
             glides[row.id] = Glide(current: level, lastSet: level)
         }
@@ -196,12 +201,12 @@ final class BrightnessController {
         glide(display)
     }
 
-    /// Brings back the Boost saved at the last launch, if it's safe now.
+    /// Brings back the Boost saved at the last launch, once the built-in display is there, if it's safe then.
     private func restoreBoost() {
+        guard restorePending, let builtin else { return }
+        restorePending = false
         let saved = defaults.double(forKey: Self.boostLevelKey)
-        guard saved > BrightnessScale.full, let builtin, builtin.canBoost, power.safetyStop() == nil else {
-            return forgetBoost()
-        }
+        guard saved > BrightnessScale.full, builtin.canBoost, power.safetyStop() == nil else { return forgetBoost() }
         setLevel(saved, of: builtin.id)
     }
 
@@ -241,6 +246,9 @@ final class BrightnessController {
             let builtin = lastBuiltin ?? DisplayInfo(id: 0, name: "Built-in Display", isBuiltin: true)
             next.insert(.unavailable(builtin, isOff: true), at: 0)
         }
+        if next.first(where: \.isBuiltin)?.control == nil, rows.contains(where: { $0.isBuiltin && $0.isBoosted }) {
+            forgetBoost() // the lid closed while boosted: like any other drop, it isn't brought back
+        }
         if next.first(where: \.isBuiltin)?.control == nil { dropBoost() }
         let live = Set(next.filter { $0.control != nil && !$0.isOff }.map(\.id))
         glides = glides.filter { live.contains($0.key) }
@@ -279,8 +287,7 @@ final class BrightnessController {
         rows[index] = BrightnessRow(id: row.id, name: row.name, level: min(row.level, BrightnessScale.full),
                                     canBoost: canBoost, isBuiltin: true, control: row.control)
         if !canBoost {
-            dropBoost()
-            forgetBoost()
+            endBoost()
             if row.isBoosted { glide(row.id) }
         }
     }
@@ -324,6 +331,12 @@ final class BrightnessController {
         boostShown = true
         if !monitor.isRunning { monitor.start { [weak self] _ in self?.checkBoost() } }
         return allowed < factor - 0.001
+    }
+
+    /// Drops the Boost for good: off the screen, and not brought back at the next launch.
+    private func endBoost() {
+        dropBoost()
+        forgetBoost()
     }
 
     private func dropBoost() {

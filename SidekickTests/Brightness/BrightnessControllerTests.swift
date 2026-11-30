@@ -448,7 +448,8 @@ struct BrightnessControllerTests {
         rig.controller.boostLimit = 1
         #expect(rig.controller.boostLimit == 1.2)
         let reopened = BrightnessController(system: FakeDisplaySystem(), frames: FakeFrameDriver(),
-                                            watcher: FakeFrameDriver(), defaults: defaults)
+                                            watcher: FakeFrameDriver(),
+                                            monitor: FakeFrameDriver(), power: FakePowerState(), defaults: defaults)
         #expect(reopened.boostLimit == 1.2)
     }
 
@@ -471,7 +472,8 @@ struct BrightnessControllerTests {
         #expect(rig.system.boost == nil)
 
         let reopened = BrightnessController(system: FakeDisplaySystem(), frames: FakeFrameDriver(),
-                                            watcher: FakeFrameDriver(), defaults: defaults)
+                                            watcher: FakeFrameDriver(),
+                                            monitor: FakeFrameDriver(), power: FakePowerState(), defaults: defaults)
         #expect(!reopened.boostEnabled)
 
         rig.controller.boostEnabled = true
@@ -495,7 +497,7 @@ struct BrightnessControllerTests {
     @Test func aHotMacDropsTheBoostToFullBrightnessAndItStaysThere() {
         let rig = boosted()
         #expect(rig.monitor.isRunning)
-        rig.power.stop = .tooHot
+        rig.power.reason = .tooHot
         rig.monitor.run(seconds: 1)
         rig.frames.run(seconds: 1)
         #expect(rig.system.boost == nil)
@@ -503,7 +505,7 @@ struct BrightnessControllerTests {
         #expect(rig.controller.safetyStop == .tooHot)
         #expect(!rig.monitor.isRunning)
 
-        rig.power.stop = nil // cooled down: still not boosted until the user raises it
+        rig.power.reason = nil // cooled down: still not boosted until the user raises it
         rig.monitor.run(seconds: 5)
         rig.frames.run(seconds: 1)
         #expect(rig.system.boost == nil)
@@ -512,7 +514,7 @@ struct BrightnessControllerTests {
 
     @Test func aLowBatteryDropsTheBoostAndSaysWhy() {
         let rig = boosted()
-        rig.power.stop = .lowBattery
+        rig.power.reason = .lowBattery
         rig.monitor.run(seconds: 1)
         rig.frames.run(seconds: 1)
         #expect(rig.system.boost == nil)
@@ -523,7 +525,7 @@ struct BrightnessControllerTests {
 
     @Test func raisingIntoTheBoostWhileItsUnsafeStopsAtFullBrightness() {
         let rig = makeRig(level: 0.8)
-        rig.power.stop = .tooHot
+        rig.power.reason = .tooHot
         rig.controller.start()
         rig.controller.setLevel(1.6, of: 1)
         rig.frames.run(seconds: 1)
@@ -531,7 +533,7 @@ struct BrightnessControllerTests {
         #expect(rig.system.boost == nil)
         #expect(rig.controller.safetyStop == .tooHot)
 
-        rig.power.stop = nil
+        rig.power.reason = nil
         rig.controller.setLevel(1.6, of: 1)
         rig.frames.run(seconds: 1)
         #expect(rig.system.boost != nil)
@@ -587,10 +589,50 @@ struct BrightnessControllerTests {
 
     @Test func theBoostDoesntComeBackAfterARelaunchWhenItsUnsafe() {
         let hot = FakePowerState()
-        hot.stop = .tooHot
+        hot.reason = .tooHot
         let again = relaunch(boosted(1.5), power: hot)
         #expect(again.controller.builtin?.level == 1)
         #expect(again.system.boost == nil)
+    }
+
+    @Test func aBuiltInDisplayThatsLateAtLaunchStillGetsItsBoostBack() {
+        let rig = boosted(1.5)
+        rig.controller.stop()
+        let system = FakeDisplaySystem()
+        system.levels = [:] // not readable yet, as at login
+        let frames = FakeFrameDriver(), watcher = FakeFrameDriver()
+        let controller = BrightnessController(system: system, frames: frames, watcher: watcher,
+                                              monitor: FakeFrameDriver(), power: FakePowerState(), defaults: defaults)
+        controller.start()
+        system.levels[1] = 1
+        controller.refresh()
+        frames.run(seconds: 1)
+        #expect(controller.builtin?.level == 1.5)
+        #expect(system.boost != nil)
+    }
+
+    @Test func theSafetyReasonClearsWhenTheToolStopsOrTheBrightnessChangesElsewhere() {
+        let rig = boosted()
+        rig.power.reason = .tooHot
+        rig.monitor.run(seconds: 1)
+        rig.frames.run(seconds: 1)
+        #expect(rig.controller.safetyStop == .tooHot)
+        rig.system.levels[1] = 0.6
+        rig.controller.refresh()
+        #expect(rig.controller.safetyStop == nil)
+
+        let again = boosted()
+        again.power.reason = .lowBattery
+        again.monitor.run(seconds: 1)
+        again.controller.stop()
+        #expect(again.controller.safetyStop == nil)
+    }
+
+    @Test func closingTheLidWhileBoostedDoesntBringTheBoostBackAtLaunch() {
+        let rig = boosted(1.5)
+        rig.system.levels[1] = nil
+        rig.system.reconfigure([])
+        #expect(relaunch(rig).system.boost == nil)
     }
 
     @Test func onlyTheBoostIsRestoredNeverNormalBrightness() {
@@ -604,7 +646,7 @@ struct BrightnessControllerTests {
 
     @Test func aBoostDroppedForSafetyOrAnOutsideChangeIsntRestored() {
         let hot = boosted(1.5)
-        hot.power.stop = .tooHot
+        hot.power.reason = .tooHot
         hot.monitor.run(seconds: 1)
         #expect(relaunch(hot).system.boost == nil)
 
