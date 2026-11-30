@@ -37,6 +37,12 @@ struct BrightnessMenuModelTests {
         #expect(BrightnessMenuEntry.slider(builtin).sameShape(as: .slider(dimmer)))
     }
 
+    @Test func aSafetyStopIsExplainedUnderTheBuiltInDisplay() {
+        #expect(BrightnessMenuModel.entries(for: [builtin, w270], safetyStop: .tooHot) == [
+            .slider(builtin), .notice("Turned off: Mac is too hot"), .slider(w270),
+        ])
+    }
+
     @Test func noDisplaysMeansNoEntries() {
         #expect(BrightnessMenuModel.entries(for: []).isEmpty)
     }

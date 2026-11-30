@@ -107,6 +107,7 @@ final class BrightnessStatusItem: NSObject, StatusMenuBar, NSMenuDelegate {
         withObservationTracking {
             _ = controller.rows
             _ = controller.scale
+            _ = controller.safetyStop
         } onChange: { [weak self] in
             RunLoop.main.perform(inModes: [.common]) { [weak self] in
                 MainActor.assumeIsolated { self?.changed(generation) }
@@ -116,7 +117,7 @@ final class BrightnessStatusItem: NSObject, StatusMenuBar, NSMenuDelegate {
 
     private func changed(_ generation: Int) {
         guard isOpen, generation == self.generation else { return }
-        let entries = BrightnessMenuModel.entries(for: controller.rows)
+        let entries = BrightnessMenuModel.entries(for: controller.rows, safetyStop: controller.safetyStop)
         if entries.count == shown.count, zip(entries, shown).allSatisfy({ $0.sameShape(as: $1.entry) }) {
             for (entry, view) in zip(entries, shown.map(\.view)) {
                 if case let .slider(row) = entry { (view as? BrightnessRowView)?.configure(row, scale: controller.scale(for: row)) }
@@ -133,7 +134,7 @@ final class BrightnessStatusItem: NSObject, StatusMenuBar, NSMenuDelegate {
         menu.removeAllItems()
         shown = []
         menu.addItem(viewItem(MenuHeaderView(title: "Brightness")))
-        for entry in BrightnessMenuModel.entries(for: controller.rows) {
+        for entry in BrightnessMenuModel.entries(for: controller.rows, safetyStop: controller.safetyStop) {
             let view: NSView
             switch entry {
             case let .slider(row):
@@ -143,6 +144,8 @@ final class BrightnessStatusItem: NSObject, StatusMenuBar, NSMenuDelegate {
                 view = slider
             case let .unavailable(_, name, message):
                 view = BrightnessUnavailableView(name: name, message: message)
+            case let .notice(text):
+                view = MenuCaptionView(text: text, font: MenuMetrics.captionFont, leading: MenuMetrics.textX)
             }
             shown.append((entry, view))
             menu.addItem(viewItem(view))

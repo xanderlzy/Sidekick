@@ -28,7 +28,7 @@ Words are defined in `GLOSSARY.md`. The reasons behind decisions are in `docs/ad
 Users already have data under these keys. Renaming one silently resets their settings:
 - `enabledTools`, `onboardingComplete`
 - `transcriber`, `whisperModelPath`, and the folder `Application Support/Sidekick/Models`
-- `brightness.boost`, `brightness.boostLimit`, `brightness.keys`
+- `brightness.boost`, `brightness.boostLevel`, `brightness.boostLimit`, `brightness.keys`
 - `volumeMixer.settings`, `volumeMixer.permissionPrompted`, `volumeMixer.volumeKeys`, and the synthetic key `webkit.webcontent`
 - `transcribeEngine`, `transcribeCleanup`, `transcribeShowTimestamps`
 - The stores `History.store` and `Transcripts.store`

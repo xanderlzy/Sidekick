@@ -10,6 +10,8 @@ struct BrightnessControllerTests {
         let system: FakeDisplaySystem
         let frames: FakeFrameDriver
         let watcher: FakeFrameDriver
+        let monitor: FakeFrameDriver
+        let power: FakePowerState
     }
 
     private func makeRig(level: Double = 0.5) -> Rig {
@@ -17,9 +19,11 @@ struct BrightnessControllerTests {
         system.levels = [1: level]
         let frames = FakeFrameDriver()
         let watcher = FakeFrameDriver()
+        let monitor = FakeFrameDriver()
+        let power = FakePowerState()
         return Rig(controller: BrightnessController(system: system, frames: frames, watcher: watcher,
-                                                    defaults: defaults),
-                   system: system, frames: frames, watcher: watcher)
+                                                    monitor: monitor, power: power, defaults: defaults),
+                   system: system, frames: frames, watcher: watcher, monitor: monitor, power: power)
     }
 
     private let defaults = UserDefaults(suiteName: "BrightnessControllerTests-\(UUID())")!
@@ -475,6 +479,139 @@ struct BrightnessControllerTests {
         rig.controller.setLevel(1.5, of: 1)
         rig.frames.run(seconds: 1)
         #expect(rig.system.boost != nil)
+    }
+
+    // MARK: The Boost looks after itself
+
+    /// Boosts the built-in screen to `level` and lets the glide and the headroom finish.
+    private func boosted(_ level: Double = 1.5) -> Rig {
+        let rig = makeRig(level: 1)
+        rig.controller.start()
+        rig.controller.setLevel(level, of: 1)
+        rig.frames.run(seconds: 1)
+        return rig
+    }
+
+    @Test func aHotMacDropsTheBoostToFullBrightnessAndItStaysThere() {
+        let rig = boosted()
+        #expect(rig.monitor.isRunning)
+        rig.power.stop = .tooHot
+        rig.monitor.run(seconds: 1)
+        rig.frames.run(seconds: 1)
+        #expect(rig.system.boost == nil)
+        #expect(rig.controller.builtin?.level == 1)
+        #expect(rig.controller.safetyStop == .tooHot)
+        #expect(!rig.monitor.isRunning)
+
+        rig.power.stop = nil // cooled down: still not boosted until the user raises it
+        rig.monitor.run(seconds: 5)
+        rig.frames.run(seconds: 1)
+        #expect(rig.system.boost == nil)
+        #expect(rig.controller.builtin?.level == 1)
+    }
+
+    @Test func aLowBatteryDropsTheBoostAndSaysWhy() {
+        let rig = boosted()
+        rig.power.stop = .lowBattery
+        rig.monitor.run(seconds: 1)
+        rig.frames.run(seconds: 1)
+        #expect(rig.system.boost == nil)
+        #expect(rig.controller.safetyStop == .lowBattery)
+        #expect(SafetyStop.lowBattery.message == "Turned off: battery is low")
+        #expect(SafetyStop.tooHot.message == "Turned off: Mac is too hot")
+    }
+
+    @Test func raisingIntoTheBoostWhileItsUnsafeStopsAtFullBrightness() {
+        let rig = makeRig(level: 0.8)
+        rig.power.stop = .tooHot
+        rig.controller.start()
+        rig.controller.setLevel(1.6, of: 1)
+        rig.frames.run(seconds: 1)
+        #expect(rig.controller.builtin?.level == 1)
+        #expect(rig.system.boost == nil)
+        #expect(rig.controller.safetyStop == .tooHot)
+
+        rig.power.stop = nil
+        rig.controller.setLevel(1.6, of: 1)
+        rig.frames.run(seconds: 1)
+        #expect(rig.system.boost != nil)
+        #expect(rig.controller.safetyStop == nil)
+    }
+
+    @Test func anOutsideChangeWhileBoostedDropsTheBoostEvenWithTheMenuClosed() {
+        let rig = boosted()
+        rig.system.levels[1] = 0.6 // Control Center or auto-brightness
+        rig.monitor.run(seconds: 1)
+        #expect(rig.controller.builtin?.level == 0.6)
+        #expect(rig.system.boost == nil)
+        #expect(!rig.monitor.isRunning)
+    }
+
+    @Test func theMonitorRunsOnlyWhileBoosted() {
+        let rig = makeRig(level: 0.5)
+        rig.controller.start()
+        rig.controller.setLevel(0.9, of: 1)
+        rig.frames.run(seconds: 1)
+        #expect(!rig.monitor.isRunning)
+        rig.controller.setLevel(1.5, of: 1)
+        rig.frames.run(seconds: 1)
+        #expect(rig.monitor.isRunning)
+        rig.controller.setLevel(0.9, of: 1)
+        rig.frames.run(seconds: 1)
+        #expect(!rig.monitor.isRunning)
+        rig.controller.setLevel(1.5, of: 1)
+        rig.frames.run(seconds: 1)
+        rig.controller.stop()
+        #expect(!rig.monitor.isRunning)
+    }
+
+    private func relaunch(_ rig: Rig, power: FakePowerState = FakePowerState()) -> Rig {
+        rig.controller.stop()
+        let system = FakeDisplaySystem()
+        system.levels = [1: 1] // macOS reports 100% while it was boosted
+        let frames = FakeFrameDriver(), monitor = FakeFrameDriver()
+        let controller = BrightnessController(system: system, frames: frames, watcher: FakeFrameDriver(),
+                                              monitor: monitor, power: power, defaults: defaults)
+        controller.start()
+        frames.run(seconds: 1)
+        return Rig(controller: controller, system: system, frames: frames, watcher: FakeFrameDriver(),
+                   monitor: monitor, power: power)
+    }
+
+    @Test func theBoostComesBackAfterARelaunchWhenItsSafe() {
+        let again = relaunch(boosted(1.5))
+        #expect(again.controller.builtin?.level == 1.5)
+        #expect(abs((again.system.boost ?? 0) - 1.3) < 0.0001)
+        #expect(again.monitor.isRunning)
+    }
+
+    @Test func theBoostDoesntComeBackAfterARelaunchWhenItsUnsafe() {
+        let hot = FakePowerState()
+        hot.stop = .tooHot
+        let again = relaunch(boosted(1.5), power: hot)
+        #expect(again.controller.builtin?.level == 1)
+        #expect(again.system.boost == nil)
+    }
+
+    @Test func onlyTheBoostIsRestoredNeverNormalBrightness() {
+        let rig = boosted(1.5)
+        rig.controller.setLevel(0.4, of: 1)
+        rig.frames.run(seconds: 1)
+        let again = relaunch(rig)
+        #expect(again.controller.builtin?.level == 1)
+        #expect(again.system.setCalls.isEmpty)
+    }
+
+    @Test func aBoostDroppedForSafetyOrAnOutsideChangeIsntRestored() {
+        let hot = boosted(1.5)
+        hot.power.stop = .tooHot
+        hot.monitor.run(seconds: 1)
+        #expect(relaunch(hot).system.boost == nil)
+
+        let changed = boosted(1.5)
+        changed.system.levels[1] = 0.6
+        changed.monitor.run(seconds: 1)
+        #expect(relaunch(changed).system.boost == nil)
     }
 
     @Test func stoppingRemovesTheBoostAtOnce() {

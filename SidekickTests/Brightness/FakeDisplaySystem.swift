@@ -65,6 +65,13 @@ final class FakeDisplaySystem: DisplaySystem {
     }
 }
 
+/// The Mac's heat and battery, set by the test.
+@MainActor
+final class FakePowerState: PowerState {
+    var stop: SafetyStop?
+    func safetyStop() -> SafetyStop? { stop }
+}
+
 /// Frames delivered by hand, so easing is tested without real time.
 @MainActor
 final class FakeFrameDriver: FrameDriver {

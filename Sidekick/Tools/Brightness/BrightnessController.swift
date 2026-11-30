@@ -34,6 +34,8 @@ final class BrightnessController {
     static let boostLimitRange = 1.2...2.0
     static let defaultBoostLimit = 1.6
     static let boostEnabledKey = "brightness.boost"
+    /// The Boost level to bring back at launch. Only ever above 1: normal brightness is never restored.
+    static let boostLevelKey = "brightness.boostLevel"
     /// Easing time constant: a change is about 95% done after three of these.
     static let timeConstant = 0.08
     /// How long the frames keep running for the headroom to catch up with the Boost (it takes about 1.5 s).
@@ -70,6 +72,9 @@ final class BrightnessController {
     }
     private var storedBoostEnabled: Bool
 
+    /// Why the Boost was last turned off for safety, until the user changes the built-in brightness.
+    private(set) var safetyStop: SafetyStop?
+
     /// The built-in panel has XDR headroom, whether or not the user allows the Boost.
     var panelCanBoost: Bool { potentialHeadroom > 1.01 }
 
@@ -93,6 +98,9 @@ final class BrightnessController {
     @ObservationIgnored private let frames: any FrameDriver
     /// Re-reads the brightness while someone is looking (the menu is open), so changes made elsewhere show up.
     @ObservationIgnored private let watcher: any FrameDriver
+    /// Checks the Boost about once a second while it's on: the safety stop, and changes made elsewhere.
+    @ObservationIgnored private let monitor: any FrameDriver
+    @ObservationIgnored private let power: any PowerState
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private var glides: [CGDirectDisplayID: Glide] = [:]
     @ObservationIgnored private var potentialHeadroom: Double = 1
@@ -101,10 +109,13 @@ final class BrightnessController {
     @ObservationIgnored private var lastBuiltin: DisplayInfo?
 
     init(system: any DisplaySystem, frames: any FrameDriver, watcher: any FrameDriver,
+         monitor: (any FrameDriver)? = nil, power: (any PowerState)? = nil,
          defaults: UserDefaults = .standard) {
         self.system = system
         self.frames = frames
         self.watcher = watcher
+        self.monitor = monitor ?? TimerFrameDriver(interval: 1)
+        self.power = power ?? SystemPowerState()
         self.defaults = defaults
         storedBoostEnabled = defaults.object(forKey: Self.boostEnabledKey) as? Bool ?? true
         storedBoostLimit = Self.clampLimit(defaults.object(forKey: Self.boostLimitKey) as? Double
@@ -117,12 +128,14 @@ final class BrightnessController {
 
     func start() {
         reconcile()
+        restoreBoost()
         system.startListening { [weak self] in self?.reconcile() }
     }
 
     /// Stops any glide, removes the Boost and forgets the displays. Nothing runs after this.
     func stop() {
         system.stopListening()
+        monitor.stop()
         frames.stop()
         watcher.stop()
         dropBoost()
@@ -158,6 +171,7 @@ final class BrightnessController {
             if row.isBoosted {
                 guard level < BrightnessScale.full - 0.001 else { continue }
                 dropBoost()
+                forgetBoost()
             }
             rows[index].level = level
             glides[row.id] = Glide(current: level, lastSet: level)
@@ -168,8 +182,41 @@ final class BrightnessController {
     func setLevel(_ level: Double, of display: CGDirectDisplayID) {
         guard let index = rows.firstIndex(where: { $0.id == display }), rows[index].control != nil,
               !rows[index].isOff else { return }
-        rows[index].level = min(max(level, 0), rows[index].maxLevel)
+        var level = min(max(level, 0), rows[index].maxLevel)
+        if rows[index].isBuiltin {
+            safetyStop = level > BrightnessScale.full ? power.safetyStop() : nil
+            if safetyStop != nil { level = BrightnessScale.full }
+            if level > BrightnessScale.full {
+                defaults.set(level, forKey: Self.boostLevelKey)
+            } else {
+                forgetBoost()
+            }
+        }
+        rows[index].level = level
         glide(display)
+    }
+
+    /// Brings back the Boost saved at the last launch, if it's safe now.
+    private func restoreBoost() {
+        let saved = defaults.double(forKey: Self.boostLevelKey)
+        guard saved > BrightnessScale.full, let builtin, builtin.canBoost, power.safetyStop() == nil else {
+            return forgetBoost()
+        }
+        setLevel(saved, of: builtin.id)
+    }
+
+    private func forgetBoost() { defaults.removeObject(forKey: Self.boostLevelKey) }
+
+    /// The once-a-second check while boosted: too hot or a low battery brings the screen down to 100%
+    /// (and it stays there); a brightness change made elsewhere drops the Boost.
+    private func checkBoost() {
+        guard let index = rows.firstIndex(where: { $0.isBuiltin && $0.control != nil }), rows[index].isBoosted
+        else { return monitor.stop() }
+        guard let reason = power.safetyStop() else { return refresh() }
+        safetyStop = reason
+        forgetBoost()
+        rows[index].level = BrightnessScale.full
+        glide(rows[index].id)
     }
 
     private func glide(_ display: CGDirectDisplayID) {
@@ -233,6 +280,7 @@ final class BrightnessController {
                                     canBoost: canBoost, isBuiltin: true, control: row.control)
         if !canBoost {
             dropBoost()
+            forgetBoost()
             if row.isBoosted { glide(row.id) }
         }
     }
@@ -274,10 +322,12 @@ final class BrightnessController {
         let allowed = min(factor, max(1, system.headroom(of: row.id).current))
         system.applyBoost(allowed, on: row.id)
         boostShown = true
+        if !monitor.isRunning { monitor.start { [weak self] _ in self?.checkBoost() } }
         return allowed < factor - 0.001
     }
 
     private func dropBoost() {
+        monitor.stop()
         if boostShown { system.removeBoost() }
         boostShown = false
     }
