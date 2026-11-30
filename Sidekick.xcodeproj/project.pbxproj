@@ -29,6 +29,7 @@
 		11FE6BAE4D38A5AC8AB2BAE3 /* TextInserter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 57213F0D475945E645717D51 /* TextInserter.swift */; };
 		1228AE3D42C0118613DBB3A3 /* HotkeyKey.swift in Sources */ = {isa = PBXBuildFile; fileRef = A6733CA07762256408BDDC9B /* HotkeyKey.swift */; };
 		1287BE9935EE6B5FB3003261 /* WindowActionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7F576FE56F85461828EB2042 /* WindowActionTests.swift */; };
+		14987DC02490F6A2378518DD /* MenuRows.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1B35A286388AB9AF72AB499 /* MenuRows.swift */; };
 		1542E39A21D8DE0193100928 /* MainWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA24E80D01440CE269F3051B /* MainWindow.swift */; };
 		176DE2F0C705728C9FEA80CB /* AccessibilityStep.swift in Sources */ = {isa = PBXBuildFile; fileRef = 052A4D87B4CD5EFB49888B91 /* AccessibilityStep.swift */; };
 		17FBFAD35C8D1F99CD3418E7 /* ToolCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 18F4CBBF264016D7F71F89C1 /* ToolCard.swift */; };
@@ -316,6 +317,7 @@
 		BCAF18B8646B067D2D002F33 /* HotkeyKeyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HotkeyKeyTests.swift; sourceTree = "<group>"; };
 		BD6CB7D0A4CC2333B12E06B4 /* VolumeMixerToolTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VolumeMixerToolTests.swift; sourceTree = "<group>"; };
 		BDAEA6728425A7C645584692 /* VolumeMixerTool.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VolumeMixerTool.swift; sourceTree = "<group>"; };
+		C1B35A286388AB9AF72AB499 /* MenuRows.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MenuRows.swift; sourceTree = "<group>"; };
 		C27CA5E7DEB655B4DC8A0341 /* DictationToolTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DictationToolTests.swift; sourceTree = "<group>"; };
 		C32657C9139026CB6740FEA0 /* StatsStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StatsStore.swift; sourceTree = "<group>"; };
 		C8914312E0D2B80B10C59462 /* PillPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PillPanel.swift; sourceTree = "<group>"; };
@@ -379,6 +381,14 @@
 				37AE051D6F79A1515509557B /* HotkeyStateMachine.swift */,
 			);
 			path = Input;
+			sourceTree = "<group>";
+		};
+		0FFD366947972348A69EC1F9 /* Menu */ = {
+			isa = PBXGroup;
+			children = (
+				C1B35A286388AB9AF72AB499 /* MenuRows.swift */,
+			);
+			path = Menu;
 			sourceTree = "<group>";
 		};
 		14C1982C77838E3E4A2BA745 /* Sounds */ = {
@@ -570,6 +580,7 @@
 		6B4C6129D46C630A0DEB596E /* UI */ = {
 			isa = PBXGroup;
 			children = (
+				0FFD366947972348A69EC1F9 /* Menu */,
 				C23AD86F74A44D1D94611E85 /* Onboarding */,
 				2AB0A4C693321C2DDC6E2C87 /* Window */,
 			);
@@ -953,6 +964,7 @@
 				8CBDE769B2649F62E617DB01 /* LevelMeter.swift in Sources */,
 				01B8BB557BAFA920D467604B /* LoginItem.swift in Sources */,
 				1542E39A21D8DE0193100928 /* MainWindow.swift in Sources */,
+				14987DC02490F6A2378518DD /* MenuRows.swift in Sources */,
 				0C8B58CFF77D1E89693966FC /* MicrophoneStep.swift in Sources */,
 				E7C025D2EF5E7C26AF986A0C /* MixerMenuModel.swift in Sources */,
 				4B3A61C46F8A7AD82F5C4588 /* MixerMenuRows.swift in Sources */,

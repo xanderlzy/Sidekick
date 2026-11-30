@@ -54,7 +54,7 @@ final class MixerStatusItem: NSObject, MixerMenuBar, NSMenuDelegate {
         }
         let menu = NSMenu(title: "Volume Mixer")
         menu.autoenablesItems = false
-        menu.minimumWidth = MixerMenuMetrics.width
+        menu.minimumWidth = MenuMetrics.width
         menu.delegate = self
         item.menu = menu
         self.item = item
@@ -168,10 +168,10 @@ final class MixerStatusItem: NSObject, MixerMenuBar, NSMenuDelegate {
     // MARK: Items
 
     private func makeItem(_ entry: MixerMenuEntry) -> NSMenuItem {
-        let m = MixerMenuMetrics.self
+        let m = MenuMetrics.self
         switch entry {
         case .header(let title):
-            return viewItem(MixerHeaderView(title: title))
+            return viewItem(MenuHeaderView(title: title))
         case .system:
             let view = MixerSystemRowView()
             view.onToggleMute = { [weak self] in self?.systemVolume.toggleMute() }
@@ -183,7 +183,7 @@ final class MixerStatusItem: NSObject, MixerMenuBar, NSMenuDelegate {
             return viewItem(view)
         case .deviceCaption(let name):
             let text = systemVolume.volume == nil ? "\(name)\n\(MixerMenuModel.ownVolume)" : name
-            return viewItem(MixerCaptionView(text: text, font: m.captionFont, leading: m.textX, top: 0, bottom: 4))
+            return viewItem(MenuCaptionView(text: text, font: m.captionFont, leading: m.textX, top: 0, bottom: 4))
         case .separator:
             return .separator()
         case .sectionHeader(let title):
@@ -196,7 +196,7 @@ final class MixerStatusItem: NSObject, MixerMenuBar, NSMenuDelegate {
             view.onEnded = { [weak self] in self?.endSlide(id) }
             return viewItem(view)
         case .caption(let text):
-            return viewItem(MixerCaptionView(text: text, font: m.menuFont, leading: m.inset, top: 3, bottom: 3))
+            return viewItem(MenuCaptionView(text: text, font: m.menuFont, leading: m.inset, top: 3, bottom: 3))
         case .action(let title):
             let item = NSMenuItem(title: title, action: #selector(choose(_:)), keyEquivalent: "")
             item.target = self
@@ -227,7 +227,7 @@ final class MixerStatusItem: NSObject, MixerMenuBar, NSMenuDelegate {
 
     private func icon(for key: String) -> NSImage? {
         if let cached = icons[key] { return cached }
-        guard let image = MixerAppIcon.image(for: key, size: MixerMenuMetrics.icon) else { return nil }
+        guard let image = MixerAppIcon.image(for: key, size: MenuMetrics.icon) else { return nil }
         icons[key] = image
         return image
     }
